@@ -265,7 +265,7 @@ class _LiveTabState extends State<LiveTab> {
                     style: TextStyle(color: on ? Colors.white : AppColors.muted, fontSize: 13)),
               ),
               const SizedBox(width: 10),
-              Thumb(url: c.logo, fallback: initials(c.name), width: 44, height: 44),
+              PosterThumb(url: c.logo, fallback: initials(c.name), width: 44, height: 44),
             ]),
             title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             trailing: IconButton(

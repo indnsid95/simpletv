@@ -99,13 +99,13 @@ class BackHeader extends StatelessWidget {
 }
 
 /// Small rounded image with a text fallback (channel logos, posters).
-class Thumb extends StatelessWidget {
+class PosterThumb extends StatelessWidget {
   final String url;
   final String fallback;
   final double width;
   final double height;
   final BoxFit fit;
-  const Thumb({super.key, required this.url, required this.fallback, this.width = 48, this.height = 48, this.fit = BoxFit.contain});
+  const PosterThumb({super.key, required this.url, required this.fallback, this.width = 48, this.height = 48, this.fit = BoxFit.contain});
 
   @override
   Widget build(BuildContext context) {

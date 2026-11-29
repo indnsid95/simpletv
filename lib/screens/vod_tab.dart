@@ -231,7 +231,7 @@ class _VodTabState extends State<VodTab> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             onTap: () => _tapWide(i),
-            leading: Thumb(url: v.poster, fallback: initials(v.name), width: 40, height: 58, fit: BoxFit.cover),
+            leading: PosterThumb(url: v.poster, fallback: initials(v.name), width: 40, height: 58, fit: BoxFit.cover),
             title: Text(v.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: year.isEmpty ? null : Text(year, style: TextStyle(color: on ? Colors.white70 : AppColors.muted)),
           ),
@@ -285,7 +285,7 @@ class VodDetail extends StatelessWidget {
     final header = Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 20),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Thumb(url: item.poster, fallback: item.name, width: 170, height: 250, fit: BoxFit.cover),
+        PosterThumb(url: item.poster, fallback: item.name, width: 170, height: 250, fit: BoxFit.cover),
         const SizedBox(width: 22),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -341,7 +341,7 @@ class PosterCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: LayoutBuilder(
-              builder: (_, box) => Thumb(url: item.poster, fallback: item.name, width: box.maxWidth, height: box.maxHeight, fit: BoxFit.cover),
+              builder: (_, box) => PosterThumb(url: item.poster, fallback: item.name, width: box.maxWidth, height: box.maxHeight, fit: BoxFit.cover),
             ),
           ),
           const SizedBox(height: 6),
