@@ -24,6 +24,12 @@ class Channel {
   });
 }
 
+class ChannelPage {
+  final List<Channel> items;
+  final int totalPages;
+  const ChannelPage(this.items, this.totalPages);
+}
+
 class EpgItem {
   final String title;
   final DateTime? start;

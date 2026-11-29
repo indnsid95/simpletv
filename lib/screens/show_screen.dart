@@ -7,15 +7,32 @@ import '../portal.dart';
 import 'home_screen.dart';
 import 'player_screen.dart';
 
-class ShowScreen extends StatefulWidget {
+/// Full page for a TV show (phones).
+class ShowScreen extends StatelessWidget {
   final VodItem show;
   const ShowScreen({super.key, required this.show});
 
   @override
-  State<ShowScreen> createState() => _ShowScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(show.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      body: ShowBody(show: show),
+    );
+  }
 }
 
-class _ShowScreenState extends State<ShowScreen> {
+/// Seasons, episodes and download buttons for a show. Used full page on
+/// phones and inside the details box on big screens.
+class ShowBody extends StatefulWidget {
+  final VodItem show;
+  final Widget? header;
+  const ShowBody({super.key, required this.show, this.header});
+
+  @override
+  State<ShowBody> createState() => _ShowBodyState();
+}
+
+class _ShowBodyState extends State<ShowBody> {
   List<Season> _seasons = [];
   int _sel = 0;
   bool _loading = true;
@@ -108,20 +125,23 @@ class _ShowScreenState extends State<ShowScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(show.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error.isNotEmpty
-              ? ErrorView(message: _error, onRetry: _load)
-              : AnimatedBuilder(animation: Downloads.instance, builder: (_, __) => _content()),
-    );
+    if (_loading || _error.isNotEmpty) {
+      return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        if (widget.header != null) widget.header!,
+        if (_loading)
+          const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
+        else
+          SizedBox(height: 260, child: ErrorView(message: _error, onRetry: _load)),
+      ]);
+    }
+    return AnimatedBuilder(animation: Downloads.instance, builder: (_, __) => _content());
   }
 
   Widget _content() {
     final s = _seasons[_sel];
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-      if (show.description.isNotEmpty && show.description != 'null')
+      if (widget.header != null) widget.header!,
+      if (widget.header == null && show.description.isNotEmpty && show.description != 'null')
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Text(show.description, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFC9D1DC), height: 1.4)),

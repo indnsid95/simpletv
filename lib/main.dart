@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -14,6 +16,17 @@ Future<void> main() async {
   await Storage.init();
   await Downloads.instance.init();
   runApp(const SimpleTvApp());
+}
+
+class _DragEverywhere extends MaterialScrollBehavior {
+  const _DragEverywhere();
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      };
 }
 
 class SimpleTvApp extends StatelessWidget {
@@ -33,6 +46,8 @@ class SimpleTvApp extends StatelessWidget {
           const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent(),
         },
         title: kAppName,
+        // Lets lists be dragged with a mouse too (Windows / Mac / Linux).
+        scrollBehavior: const _DragEverywhere(),
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,

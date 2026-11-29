@@ -169,27 +169,74 @@ class Portal {
     return out;
   }
 
+  Channel _channel(Map c) => Channel(
+        id: '${c['id']}',
+        name: '${c['name'] ?? ''}',
+        number: int.tryParse('${c['number']}') ?? 0,
+        cmd: '${c['cmd'] ?? ''}',
+        genreId: '${c['tv_genre_id'] ?? ''}',
+        logo: _absUrl('${c['logo'] ?? ''}'),
+      );
+
+  /// Every channel in one go (used for search and favorites).
+  /// Some providers don't allow this; then it returns an empty list.
   Future<List<Channel>> liveChannels() async {
     await connect();
     if (_isM3u) return _m3uLive;
-    final js = await _call({'type': 'itv', 'action': 'get_all_channels'});
-    final data = js is Map ? js['data'] : js;
     final out = <Channel>[];
-    if (data is List) {
-      for (final c in data) {
-        if (c is! Map) continue;
-        out.add(Channel(
-          id: '${c['id']}',
-          name: '${c['name'] ?? ''}',
-          number: int.tryParse('${c['number']}') ?? 0,
-          cmd: '${c['cmd'] ?? ''}',
-          genreId: '${c['tv_genre_id'] ?? ''}',
-          logo: _absUrl('${c['logo'] ?? ''}'),
-        ));
+    try {
+      final js = await _call({'type': 'itv', 'action': 'get_all_channels'});
+      final data = js is Map ? js['data'] : js;
+      if (data is List) {
+        for (final c in data) {
+          if (c is Map) out.add(_channel(c));
+        }
       }
-    }
+    } catch (_) {}
     out.sort((a, b) => a.number.compareTo(b.number));
     return out;
+  }
+
+  /// One page of channels in a folder ('*' = all channels).
+  Future<ChannelPage> liveChannelsPage(String genreId, int page, {String search = ''}) async {
+    await connect();
+    if (_isM3u) {
+      Iterable<Channel> list = _m3uLive;
+      if (genreId != '*') list = list.where((c) => c.genreId == genreId);
+      if (search.isNotEmpty) {
+        final s = search.toLowerCase();
+        list = list.where((c) => c.name.toLowerCase().contains(s));
+      }
+      final all = list.toList();
+      const per = 200;
+      final start = (page - 1) * per;
+      final end = start + per > all.length ? all.length : start + per;
+      final pages = (all.length / per).ceil();
+      return ChannelPage(start >= all.length ? const <Channel>[] : all.sublist(start, end), pages < 1 ? 1 : pages);
+    }
+    final js = await _call({
+      'type': 'itv',
+      'action': 'get_ordered_list',
+      'genre': genreId,
+      'p': '$page',
+      'fav': '0',
+      'sortby': 'number',
+      if (search.isNotEmpty) 'search': search,
+    });
+    final out = <Channel>[];
+    var pages = 1;
+    if (js is Map) {
+      final total = int.tryParse('${js['total_items']}') ?? 0;
+      final per = int.tryParse('${js['max_page_items']}') ?? 14;
+      if (per > 0) pages = (total / per).ceil();
+      final data = js['data'];
+      if (data is List) {
+        for (final c in data) {
+          if (c is Map) out.add(_channel(c));
+        }
+      }
+    }
+    return ChannelPage(out, pages < 1 ? 1 : pages);
   }
 
   Future<String> liveUrl(Channel ch) async {

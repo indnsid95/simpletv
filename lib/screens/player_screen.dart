@@ -150,17 +150,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
         onKeyEvent: _onKey,
         child: Stack(children: [
           Positioned.fill(
-            child: _live
-                ? GestureDetector(
-                    onTap: _showOverlay,
-                    onVerticalDragEnd: (d) {
-                      final v = d.primaryVelocity ?? 0;
-                      if (v < -300) _zap(1);
-                      if (v > 300) _zap(-1);
-                    },
-                    child: Video(controller: _video, controls: NoVideoControls),
-                  )
-                : Video(controller: _video),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // Give the video the whole window so it fills the screen.
+                final video = Video(
+                  controller: _video,
+                  width: box.maxWidth,
+                  height: box.maxHeight,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                  fill: Colors.black,
+                  controls: _live ? NoVideoControls : AdaptiveVideoControls,
+                );
+                if (!_live) return video;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _showOverlay,
+                  onVerticalDragEnd: (d) {
+                    final v = d.primaryVelocity ?? 0;
+                    if (v < -300) _zap(1);
+                    if (v > 300) _zap(-1);
+                  },
+                  child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: video),
+                );
+              },
+            ),
           ),
           if (_loading && _error.isEmpty) const Center(child: CircularProgressIndicator(color: Colors.white)),
           if (_error.isNotEmpty)
