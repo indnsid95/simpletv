@@ -1,7 +1,7 @@
 name: Build SimpleTV
 
 # Runs every time you change the code on GitHub (or press "Run workflow").
-# Builds Android, Windows, Mac and Linux, then posts them as a new Release.
+# Builds Android, iPhone/iPad, Windows, Mac and Linux, then posts them as a new Release.
 # Installed apps see that Release and offer the update.
 
 on:
@@ -97,6 +97,30 @@ jobs:
           name: macos
           path: SimpleTV-macos.zip
 
+  ios:
+    # iPhone and iPad. Unsigned: install it with Sideloadly or AltStore
+    # (free Apple ID). No App Store needed.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter create --project-name simple_tv --org com.simpletv --platforms ios .
+      - run: python3 tools/patch_platforms.py ios
+      - run: flutter pub get
+      - run: flutter build ios $BUILD_ARGS --no-codesign
+      - name: Pack the .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr SimpleTV-iphone-ipad.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: SimpleTV-iphone-ipad.ipa
+
   linux:
     runs-on: ubuntu-latest
     steps:
@@ -112,10 +136,14 @@ jobs:
       - run: flutter pub get
       - run: flutter build linux $BUILD_ARGS
       - run: tar -czf SimpleTV-linux.tar.gz -C build/linux/x64/release bundle
+      - name: Make the double-click Linux file (AppImage)
+        run: bash packaging/make_appimage.sh build/linux/x64/release/bundle SimpleTV-linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: SimpleTV-linux.tar.gz
+          path: |
+            SimpleTV-linux.tar.gz
+            SimpleTV-linux-x86_64.AppImage
 
   web:
     runs-on: ubuntu-latest
@@ -127,9 +155,25 @@ jobs:
           name: web
           path: out/simpletv_web.py
 
+  web-exe:
+    # The portable version as one Windows program: no Python needed.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller
+      - run: python web/build_web.py ${{ github.run_number }} ${{ github.repository }} out/simpletv_web.py
+      - run: python -m PyInstaller --onefile --noconsole --name SimpleTV-Portable-Win --icon packaging/simpletv.ico out/simpletv_web.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-exe
+          path: dist/SimpleTV-Portable-Win.exe
+
   release:
     # Publishes whatever built. Android must succeed; the others are optional.
-    needs: [android, windows, macos, linux, web]
+    needs: [android, ios, windows, macos, linux, web, web-exe]
     if: ${{ always() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
