@@ -5,6 +5,8 @@ import '../config.dart';
 import '../downloads.dart';
 import '../storage.dart';
 import '../updater.dart';
+import '../theme.dart';
+import 'home_screen.dart';
 import 'setup_screen.dart';
 
 class SettingsTab extends StatefulWidget {
@@ -60,10 +62,20 @@ class _SettingsTabState extends State<SettingsTab> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
-      const Text('Settings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 16),
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
       _section([
+        if (Storage.kind == 'xtream') ...[
+          ListTile(
+            leading: const Icon(Icons.person_outline),
+            title: const Text('Signed in with username + password'),
+            subtitle: Text(Storage.xtUser, style: const TextStyle(fontSize: 16, color: AppColors.text)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.link),
+            title: const Text('Server link'),
+            subtitle: Text(Storage.xtUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ] else ...[
         ListTile(
           leading: const Icon(Icons.memory),
           title: const Text('Device ID'),
@@ -82,10 +94,33 @@ class _SettingsTabState extends State<SettingsTab> {
           title: const Text('Provider link'),
           subtitle: Text(Storage.portalUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
+        ],
         ListTile(
           leading: const Icon(Icons.edit),
           title: const Text('Change provider or device ID'),
           onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const SetupScreen()), (_) => false),
+        ),
+      ]),
+      const SizedBox(height: 16),
+      _section([
+        const ListTile(
+          leading: Icon(Icons.visibility_outlined),
+          title: Text('Hide or show folders'),
+          subtitle: Text('Pick the folders you want to see. Hidden ones stay hidden everywhere.'),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final s in const [(Section.live, 'live', 'Live TV'), (Section.movies, 'movies', 'Movies'), (Section.shows, 'shows', 'TV Shows')])
+              OutlinedButton(
+                onPressed: () async {
+                  final changed = await manageFolders(context, s.$2, '${s.$3.toUpperCase()} · HIDE OR SHOW FOLDERS',
+                      () async => [for (final g in await FolderCache.all(s.$1)) (g.id, g.title)]);
+                  if (changed && mounted) setState(() {});
+                },
+                child: Text('${s.$3}${Storage.hidden(s.$2).isNotEmpty ? ' · ${Storage.hidden(s.$2).length} hidden' : ''}'),
+              ),
+          ]),
         ),
       ]),
       const SizedBox(height: 16),
@@ -117,5 +152,16 @@ class _SettingsTabState extends State<SettingsTab> {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: Column(children: children),
+      );
+}
+
+/// Settings as its own screen (opened from the home screen).
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ClassicScaffold(
+        path: ['SETTINGS'],
+        body: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 760), child: SettingsTab())),
       );
 }

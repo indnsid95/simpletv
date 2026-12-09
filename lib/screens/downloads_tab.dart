@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../downloads.dart';
+import '../theme.dart';
 import 'player_screen.dart';
 
 class DownloadsTab extends StatelessWidget {
@@ -31,13 +32,10 @@ class DownloadsTab extends StatelessWidget {
         }
         final active = tasks.where((t) => t.status == DlStatus.downloading || t.status == DlStatus.queued).length;
         return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
-          Row(children: [
-            const Text('Downloads', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-            const Spacer(),
-            if (active > 0) Text('$active in progress', style: const TextStyle(color: AppColors.muted)),
-          ]),
-          const SizedBox(height: 6),
-          const Text('Keep the app open while downloads are running.', style: TextStyle(color: AppColors.muted)),
+          Text(
+            active > 0 ? '$active IN PROGRESS · Keep the app open while downloads are running.' : 'Keep the app open while downloads are running.',
+            style: const TextStyle(color: AppColors.muted),
+          ),
           const SizedBox(height: 16),
           if (tasks.isEmpty)
             const Padding(
@@ -50,7 +48,7 @@ class DownloadsTab extends StatelessWidget {
           for (final g in groups.entries) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-              child: Text(g.key, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              child: Text(g.key.toUpperCase(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 1)),
             ),
             for (final t in g.value) _tile(context, t),
           ],
@@ -110,4 +108,12 @@ class DownloadsTab extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Downloads as its own screen (opened from the home screen).
+class DownloadsScreen extends StatelessWidget {
+  const DownloadsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ClassicScaffold(path: ['DOWNLOADS'], body: DownloadsTab());
 }

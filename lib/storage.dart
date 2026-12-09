@@ -31,7 +31,63 @@ class Storage {
   static String get portalUrl => _p.getString('portal') ?? '';
   static Future<void> setPortalUrl(String v) => _p.setString('portal', v.trim());
 
-  static bool get isSetUp => portalUrl.isNotEmpty;
+  // Username + password providers (the "Xtream Codes" login Kodi uses).
+  static String get kind => _p.getString('kind') ?? 'mac'; // 'mac' or 'xtream'
+  static Future<void> setKind(String v) => _p.setString('kind', v);
+  static String get xtUrl => _p.getString('xtUrl') ?? '';
+  static String get xtUser => _p.getString('xtUser') ?? '';
+  static String get xtPass => _p.getString('xtPass') ?? '';
+  static Future<void> setXtream(String url, String user, String pass) async {
+    await _p.setString('xtUrl', url.trim());
+    await _p.setString('xtUser', user.trim());
+    await _p.setString('xtPass', pass.trim());
+  }
+
+  static bool get isSetUp => kind == 'xtream' ? xtUrl.isNotEmpty : portalUrl.isNotEmpty;
+
+  // Small saved lists and maps (favorites, places in shows, hidden folders…).
+  static dynamic getJson(String key, dynamic fallback) {
+    final raw = _p.getString('j:$key');
+    if (raw == null) return fallback;
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  static Future<void> setJson(String key, dynamic value) => _p.setString('j:$key', jsonEncode(value));
+
+  /// Folders hidden in a section ('live', 'movies', 'shows').
+  static Set<String> hidden(String section) {
+    final m = getJson('hidden', const {});
+    final l = m is Map ? m[section] : null;
+    return l is List ? l.map((e) => '$e').toSet() : <String>{};
+  }
+
+  static Future<void> setHidden(String section, Set<String> ids) {
+    final m = Map<String, dynamic>.from(getJson('hidden', const {}) as Map? ?? const {});
+    m[section] = ids.toList();
+    return setJson('hidden', m);
+  }
+
+  /// Where you stopped in a movie or episode, in seconds.
+  static int position(String key) {
+    final m = getJson('pos', const {});
+    return m is Map ? ((m[key] as num?)?.toInt() ?? 0) : 0;
+  }
+
+  static Future<void> savePosition(String key, Duration at, Duration total) {
+    final m = Map<String, dynamic>.from(getJson('pos', const {}) as Map? ?? const {});
+    final t = at.inSeconds, d = total.inSeconds;
+    if (d <= 0 || t < 30 || t > d - 45) {
+      m.remove(key);
+    } else {
+      m[key] = t;
+    }
+    if (m.length > 400) m.remove(m.keys.first);
+    return setJson('pos', m);
+  }
 
   static Set<String> get favorites => favChannels.map((c) => c.id).toSet();
 
@@ -70,6 +126,10 @@ class Storage {
 
   static String get lastChannel => _p.getString('last') ?? '';
   static Future<void> setLastChannel(String id) => _p.setString('last', id);
+
+  /// Shown on the home screen ("Last watched").
+  static String get lastChannelName => _p.getString('lastName') ?? '';
+  static Future<void> setLastChannelName(String v) => _p.setString('lastName', v);
 
   static Future<void> clearSetup() => _p.remove('portal');
 

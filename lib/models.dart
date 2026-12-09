@@ -47,6 +47,7 @@ class VodItem {
   final String description;
   final bool isSeries;
   final bool direct;
+  final int added; // when the provider added it (for newest / oldest)
 
   const VodItem({
     required this.id,
@@ -57,7 +58,21 @@ class VodItem {
     this.description = '',
     this.isSeries = false,
     this.direct = false,
+    this.added = 0,
   });
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'cmd': cmd, 'poster': poster, 'year': year, 'description': description, 'series': isSeries, 'direct': direct};
+
+  static VodItem fromJson(Map j) => VodItem(
+        id: '${j['id']}',
+        name: '${j['name'] ?? ''}',
+        cmd: '${j['cmd'] ?? ''}',
+        poster: '${j['poster'] ?? ''}',
+        year: '${j['year'] ?? ''}',
+        description: '${j['description'] ?? ''}',
+        isSeries: j['series'] == true,
+        direct: j['direct'] == true,
+      );
 }
 
 class VodPage {
@@ -70,6 +85,9 @@ class Season {
   final String id;
   final String name;
   final String cmd;
-  final List<int> episodes;
-  const Season(this.id, this.name, this.cmd, this.episodes);
+  /// null until loaded (newer portals list episodes per season).
+  List<int>? episodes;
+  /// Episode number -> episode name, when the provider gives one.
+  Map<String, String> titles;
+  Season(this.id, this.name, this.cmd, this.episodes, {Map<String, String>? titles}) : titles = titles ?? {};
 }

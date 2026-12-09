@@ -9,40 +9,96 @@ import '../config.dart';
 import '../models.dart';
 import '../portal.dart';
 import '../storage.dart';
+import '../theme.dart';
+
+/// One movie or episode to play, and (for shows) how to get the next one.
+class VodNext {
+  final String title;
+  final Future<String> Function() resolve;
+  final String resumeKey;
+  final VoidCallback? onStart;
+  final void Function(Duration pos, Duration dur)? onProgress;
+  final Future<VodNext?> Function()? next;
+  const VodNext({required this.title, required this.resolve, this.resumeKey = '', this.onStart, this.onProgress, this.next});
+}
+
+/// Picture size named like YouTube, by width so wide movies (3840×1608) read as 4K.
+String resolutionName(int w, int h) {
+  if (w <= 0 && h <= 0) return '';
+  if (w >= 3800 || h >= 2100) return '4K';
+  if (w >= 2500 || h >= 1400) return '1440p';
+  if (w >= 1900 || h >= 1000) return '1080p';
+  if (w >= 1260 || h >= 700) return '720p';
+  if (w >= 840 || h >= 470) return '480p';
+  return '${h > 0 ? h : (w * 9 / 16).round()}p';
+}
 
 class PlayerScreen extends StatefulWidget {
   final List<Channel>? channels;
   final int index;
   final String title;
   final Future<String> Function()? resolve;
+  final String resumeKey;
+  final VodNext? entry;
+
+  /// When given, full screen keeps using this already-playing player
+  /// (no second connection to the provider).
+  final Player? player;
+  final VideoController? controller;
 
   /// Live TV: up / down (or the on-screen buttons) change channel.
-  const PlayerScreen.live({super.key, required List<Channel> this.channels, required this.index})
+  /// Closing returns the channel index that was last watched.
+  const PlayerScreen.live({super.key, required List<Channel> this.channels, required this.index, this.player, this.controller})
       : title = '',
-        resolve = null;
+        resolve = null,
+        resumeKey = '',
+        entry = null;
 
-  /// A movie, an episode, or a downloaded file.
-  const PlayerScreen.vod({super.key, required this.title, required Future<String> Function() this.resolve})
+  /// A movie, an episode, or a downloaded file. [resumeKey]: picks up where you stopped.
+  const PlayerScreen.vod({super.key, required this.title, required Future<String> Function() this.resolve, this.resumeKey = ''})
       : channels = null,
-        index = 0;
+        index = 0,
+        player = null,
+        controller = null,
+        entry = null;
+
+  /// An episode that knows the next one (plays it after a countdown).
+  PlayerScreen.next({super.key, required VodNext this.entry})
+      : title = entry.title,
+        resolve = entry.resolve,
+        resumeKey = entry.resumeKey,
+        channels = null,
+        index = 0,
+        player = null,
+        controller = null;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final Player _player = Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024));
-  late final VideoController _video = VideoController(_player);
+  late final bool _ownsPlayer = widget.player == null;
+  late final Player _player = widget.player ?? Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024));
+  late final VideoController _video = widget.controller ?? VideoController(_player);
   final FocusNode _focus = FocusNode();
-  StreamSubscription<String>? _errSub;
+  final List<StreamSubscription<dynamic>> _subs = [];
 
   late int _idx = widget.index;
   bool _loading = true;
   String _error = '';
+  String _details = '';
+  String _lastUrl = '';
   bool _overlay = true;
   Timer? _hide;
+  Timer? _watchdog;
   List<EpgItem> _epg = const [];
   int _openSeq = 0;
+  DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
+  int _w = 0, _h = 0;
+  List<VideoTrack> _qualities = const [];
+  VodNext? _upNext;
+  int _countdown = 0;
+  Timer? _nextTimer;
 
   bool get _live => widget.channels != null;
   Channel? get _ch => _live ? widget.channels![_idx] : null;
@@ -50,17 +106,79 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _errSub = _player.stream.error.listen((e) {
+    _subs.add(_player.stream.error.listen((e) {
       if (!mounted || e.isEmpty) return;
+      _details = e;
       setState(() {
-        _error = "This stream isn't playing right now. Try again or pick another.";
+        _error = _live ? "This channel isn't playing right now. Try again or pick another." : "This video isn't playing.";
         _loading = false;
       });
+    }));
+    _subs.add(_player.stream.buffering.listen((b) {
+      if (mounted && !b && _loading && _player.state.playing) _playingNow();
+    }));
+    _subs.add(_player.stream.playing.listen((p) {
+      if (mounted && p && _loading) _playingNow();
+    }));
+    _subs.add(_player.stream.position.listen((d) {
+      if (mounted && _loading && d > Duration.zero) _playingNow();
+      if (!_live && widget.resumeKey.isNotEmpty && DateTime.now().difference(_lastSave).inSeconds >= 5) {
+        _lastSave = DateTime.now();
+        final dur = _player.state.duration;
+        Storage.savePosition(widget.resumeKey, d, dur);
+        widget.entry?.onProgress?.call(d, dur);
+      }
+    }));
+    _subs.add(_player.stream.width.listen((w) {
+      if (mounted) setState(() => _w = w ?? 0);
+    }));
+    _subs.add(_player.stream.height.listen((h) {
+      if (mounted) setState(() => _h = h ?? 0);
+    }));
+    _subs.add(_player.stream.tracks.listen((t) {
+      final q = t.video.where((v) => v.id != 'auto' && v.id != 'no').toList();
+      if (mounted) setState(() => _qualities = q);
+    }));
+    _subs.add(_player.stream.completed.listen((done) {
+      if (!done || _live || !mounted) return;
+      if (widget.resumeKey.isNotEmpty) Storage.savePosition(widget.resumeKey, Duration.zero, Duration.zero);
+      final dur = _player.state.duration;
+      widget.entry?.onProgress?.call(dur, dur);
+      _startNext();
+    }));
+    if (widget.player != null && _live) {
+      // Already playing in the preview box: just carry on.
+      _loading = !_player.state.playing;
+      if (_loading) _startWatchdog();
+      Portal.instance.shortEpg(_ch!).then((e) {
+        if (mounted) setState(() => _epg = e);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showOverlay());
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    }
+  }
+
+  void _playingNow() {
+    _watchdog?.cancel();
+    setState(() {
+      _loading = false;
+      _error = '';
     });
-    _player.stream.buffering.listen((b) {
-      if (mounted && !b && _loading) setState(() => _loading = false);
+  }
+
+  void _startWatchdog() {
+    _watchdog?.cancel();
+    final seq = _openSeq;
+    _watchdog = Timer(const Duration(seconds: 20), () {
+      if (!mounted || seq != _openSeq || !_loading) return;
+      setState(() {
+        _loading = false;
+        _error = _live
+            ? "This channel is taking too long to start. Your provider may allow only one screen at a time, or the channel may be down."
+            : "This video is taking too long to start. Your provider may not allow it right now, or it may allow only one screen at a time.";
+      });
     });
-    _open();
   }
 
   Future<void> _open() async {
@@ -68,24 +186,46 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() {
       _loading = true;
       _error = '';
+      _details = '';
       _epg = const [];
     });
     _showOverlay();
+    _startWatchdog();
     try {
       final url = _live ? await Portal.instance.liveUrl(_ch!) : await widget.resolve!();
       if (seq != _openSeq || !mounted) return;
+      _lastUrl = url;
       final isFile = !url.startsWith('http') && !url.startsWith('rtmp') && !url.startsWith('rtsp');
+      widget.entry?.onStart?.call();
       await _player.open(Media(url, httpHeaders: isFile ? const {} : Portal.instance.streamHeaders));
+      // Pick up where you stopped.
+      final at = !_live && widget.resumeKey.isNotEmpty ? Storage.position(widget.resumeKey) : 0;
+      if (at > 0) {
+        var tries = 0;
+        while (mounted && seq == _openSeq && _player.state.duration == Duration.zero && tries++ < 60) {
+          await Future.delayed(const Duration(milliseconds: 250));
+        }
+        if (mounted && seq == _openSeq) {
+          final dur = _player.state.duration.inSeconds;
+          if (dur == 0 || at < dur - 45) {
+            await _player.seek(Duration(seconds: at));
+            if (mounted) toast(context, 'Picking up at ${_mmss(at)}');
+          }
+        }
+      }
       if (_live) {
         Storage.setLastChannel(_ch!.id);
+        Storage.setLastChannelName('${_ch!.number > 0 ? '${_ch!.number} · ' : ''}${_ch!.name}');
         Portal.instance.shortEpg(_ch!).then((e) {
           if (mounted && seq == _openSeq) setState(() => _epg = e);
         });
       }
     } catch (e) {
       if (!mounted || seq != _openSeq) return;
+      _watchdog?.cancel();
       setState(() {
         _error = e is PortalException ? e.message : "Couldn't start this video.";
+        _details = '$e';
         _loading = false;
       });
     }
@@ -98,6 +238,67 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _open();
   }
 
+  void _close() => Navigator.of(context).maybePop(_live ? _idx : null);
+
+  static String _mmss(int t) {
+    final h = t ~/ 3600, m = (t ~/ 60) % 60, x = t % 60;
+    return '${h > 0 ? '$h:${m.toString().padLeft(2, '0')}' : '$m'}:${x.toString().padLeft(2, '0')}';
+  }
+
+  // Next episode in 10 seconds, unless they say no.
+  Future<void> _startNext() async {
+    final f = widget.entry?.next;
+    if (f == null) return;
+    final n = await f();
+    if (n == null || !mounted) return;
+    setState(() {
+      _upNext = n;
+      _countdown = 10;
+    });
+    _nextTimer?.cancel();
+    _nextTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      if (_countdown <= 1) {
+        t.cancel();
+        _playNext();
+      } else {
+        setState(() => _countdown--);
+      }
+    });
+  }
+
+  void _playNext() {
+    final n = _upNext;
+    _nextTimer?.cancel();
+    if (n == null || !mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => PlayerScreen.next(entry: n)));
+  }
+
+  void _cancelNext() {
+    _nextTimer?.cancel();
+    setState(() => _upNext = null);
+  }
+
+  String get _qualityLabel {
+    final now = resolutionName(_w, _h);
+    if (_qualities.length > 1) {
+      final auto = _player.state.track.video.id == 'auto';
+      return '${auto ? 'Auto' : (_player.state.track.video.title ?? 'Fixed')}${now.isNotEmpty ? ' · $now' : ''} ▾';
+    }
+    return now.isEmpty ? '' : '$now · max';
+  }
+
+  Future<void> _pickQuality() async {
+    if (_qualities.length < 2) return;
+    final id = await showFolderPicker(context, title: 'VIDEO QUALITY', selected: _player.state.track.video.id, folders: [
+      ('auto', 'Auto (best for your connection)'),
+      for (var i = 0; i < _qualities.length; i++) (_qualities[i].id, _qualities[i].title ?? 'Quality ${i + 1}'),
+    ]);
+    if (id == null || !mounted) return;
+    await _player.setVideoTrack(id == 'auto' ? VideoTrack.auto() : _qualities.firstWhere((q) => q.id == id));
+    if (mounted) setState(() {});
+  }
+
   void _showOverlay() {
     _hide?.cancel();
     if (!_overlay) setState(() => _overlay = true);
@@ -106,9 +307,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  String get _detailText {
+    var host = '';
+    try {
+      host = Uri.parse(_lastUrl).host;
+    } catch (_) {}
+    final parts = <String>[
+      if (host.isNotEmpty) 'Server: $host',
+      if (_lastUrl.isNotEmpty) 'Type: ${_lastUrl.split('?').first.split('.').last}',
+      if (_details.isNotEmpty) _details,
+    ];
+    return parts.join('\n');
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent || !_live) return KeyEventResult.ignored;
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.browserBack) {
+      _close();
+      return KeyEventResult.handled;
+    }
+    if (!_live) {
+      _showOverlay();
+      return KeyEventResult.ignored;
+    }
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.pageUp) {
       _zap(-1);
       return KeyEventResult.handled;
@@ -122,16 +344,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _showOverlay();
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) _showOverlay();
+    _showOverlay();
     return KeyEventResult.ignored;
   }
 
   @override
   void dispose() {
     _hide?.cancel();
-    _errSub?.cancel();
+    _watchdog?.cancel();
+    _nextTimer?.cancel();
+    if (!_live && widget.resumeKey.isNotEmpty && _player.state.position > Duration.zero && _upNext == null) {
+      Storage.savePosition(widget.resumeKey, _player.state.position, _player.state.duration);
+      widget.entry?.onProgress?.call(_player.state.position, _player.state.duration);
+    }
+    for (final s in _subs) {
+      s.cancel();
+    }
     _focus.dispose();
-    _player.dispose();
+    if (_ownsPlayer) _player.dispose();
     super.dispose();
   }
 
@@ -148,7 +378,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         focusNode: _focus,
         autofocus: true,
         onKeyEvent: _onKey,
-        child: Stack(children: [
+        child: MouseRegion(
+          // Moving the mouse brings the controls (and the back button) back.
+          onHover: (_) => _showOverlay(),
+          child: Stack(children: [
           Positioned.fill(
             child: LayoutBuilder(
               builder: (context, box) {
@@ -185,8 +418,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(_error, textAlign: TextAlign.center, style: const TextStyle(height: 1.4)),
+                  if (_detailText.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SelectableText(_detailText, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ],
                   const SizedBox(height: 14),
-                  FilledButton(autofocus: true, onPressed: _open, child: const Text('Try again')),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    OutlinedButton(onPressed: _close, child: const Text('Back')),
+                    const SizedBox(width: 10),
+                    FilledButton(autofocus: true, onPressed: _open, child: const Text('Try again')),
+                  ]),
+                ]),
+              ),
+            ),
+          if (_upNext != null)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(20),
+                constraints: const BoxConstraints(maxWidth: 520),
+                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('UP NEXT', style: TextStyle(color: AppColors.muted, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(_upNext!.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text('Starting in $_countdown…', style: const TextStyle(color: AppColors.muted)),
+                  const SizedBox(height: 14),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    FilledButton(autofocus: true, onPressed: _playNext, child: const Text('Play now')),
+                    const SizedBox(width: 10),
+                    OutlinedButton(onPressed: _cancelNext, child: const Text('Cancel')),
+                  ]),
                 ]),
               ),
             ),
@@ -204,12 +467,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   IconButton(
                     tooltip: 'Back',
                     icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: _close,
                   ),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
                   ),
+                  if (_qualityLabel.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: OutlinedButton(
+                        onPressed: _qualities.length > 1 ? _pickQuality : null,
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white, disabledForegroundColor: Colors.white70, minimumSize: const Size(0, 36)),
+                        child: Text(_qualityLabel),
+                      ),
+                    ),
                   if (_live)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -263,6 +535,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
         ]),
+        ),
       ),
     );
   }

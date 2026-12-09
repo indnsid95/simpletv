@@ -1,7 +1,7 @@
 """Adjusts the platform folders that `flutter create` generates.
 
 Run from the project root after `flutter create`:
-    python tools/patch_platforms.py android|macos|linux|windows
+    python tools/patch_platforms.py android|ios|macos|linux|windows
 """
 import pathlib
 import re
@@ -78,11 +78,49 @@ def patch_macos():
     print("macOS entitlements patched")
 
 
+def _plist_add(path, entries):
+    f = ROOT / path
+    s = f.read_text(encoding="utf-8")
+    add = "".join("\t<key>%s</key>\n\t%s\n" % (k, v) for k, v in entries if "<key>%s</key>" % k not in s)
+    if add:
+        i = s.rindex("</dict>")
+        s = s[:i] + add + s[i:]
+        f.write_text(s, encoding="utf-8")
+
+
+def patch_ios():
+    # Plain http links (most IPTV providers), the app name, and downloads
+    # visible in the Files app.
+    _plist_add("ios/Runner/Info.plist", [
+        ("NSAppTransportSecurity", "<dict>\n\t\t<key>NSAllowsArbitraryLoads</key>\n\t\t<true/>\n\t</dict>"),
+        ("CFBundleDisplayName", "<string>SimpleTV</string>"),
+        ("UIFileSharingEnabled", "<true/>"),
+        ("LSSupportsOpeningDocumentsInPlace", "<true/>"),
+        ("NSLocalNetworkUsageDescription", "<string>SimpleTV looks for your home computer to share updates.</string>"),
+    ])
+    s = (ROOT / "ios/Runner/Info.plist").read_text(encoding="utf-8")
+    s = re.sub(r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)", r"\1SimpleTV\2", s)
+    (ROOT / "ios/Runner/Info.plist").write_text(s, encoding="utf-8")
+    pod = ROOT / "ios/Podfile"
+    if pod.exists():
+        t = pod.read_text(encoding="utf-8")
+        t = re.sub(r"^#?\s*platform :ios, '[0-9.]+'", "platform :ios, '13.0'", t, flags=re.M)
+        if "platform :ios" not in t:
+            t = "platform :ios, '13.0'\n" + t
+        pod.write_text(t, encoding="utf-8")
+    print("iOS Info.plist patched")
+
+
 if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else ""
     if target == "android":
         patch_android()
     elif target == "macos":
         patch_macos()
+        _plist_add("macos/Runner/Info.plist", [
+            ("NSAppTransportSecurity", "<dict>\n\t\t<key>NSAllowsArbitraryLoads</key>\n\t\t<true/>\n\t</dict>"),
+        ])
+    elif target == "ios":
+        patch_ios()
     else:
         print("nothing to patch for", target)

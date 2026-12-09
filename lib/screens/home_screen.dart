@@ -1,11 +1,98 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config.dart';
+import '../downloads.dart';
+import '../models.dart';
+import '../portal.dart';
+import '../storage.dart';
+import '../theme.dart';
 import '../updater.dart';
 import 'downloads_tab.dart';
-import 'live_tab.dart';
+import 'live_screen.dart';
 import 'settings_tab.dart';
-import 'vod_tab.dart';
+import 'vod_screen.dart';
+
+enum Section { live, movies, shows, downloads, settings }
+
+class _Tile {
+  final Section section;
+  final String label;
+  final IconData icon;
+  final List<Color> colors;
+  const _Tile(this.section, this.label, this.icon, this.colors);
+}
+
+const _tiles = [
+  _Tile(Section.live, 'LIVE TV', Icons.live_tv, [Color(0xFF5FA8FF), Color(0xFF2463C9), Color(0xFF0F2E6B)]),
+  _Tile(Section.movies, 'MOVIES', Icons.movie, [Color(0xFFF7B733), Color(0xFFE2621B), Color(0xFF8A1E0E)]),
+  _Tile(Section.shows, 'TV SHOWS', Icons.tv, [Color(0xFF7FE0B0), Color(0xFF1E9C73), Color(0xFF0B4A3A)]),
+  _Tile(Section.downloads, 'DOWNLOADS', Icons.download_for_offline, [Color(0xFFC59BFF), Color(0xFF7B4DDB), Color(0xFF34186E)]),
+  _Tile(Section.settings, 'SETTINGS', Icons.settings, [Color(0xFFB8C4D6), Color(0xFF5E6F8C), Color(0xFF26324A)]),
+];
+
+/// Opens a section, optionally straight into one folder.
+Future<void> openSection(BuildContext context, Section s, {String? folderId}) {
+  final Widget page;
+  switch (s) {
+    case Section.live:
+      page = LiveScreen(folderId: folderId);
+      break;
+    case Section.movies:
+      page = VodScreen(series: false, folderId: folderId);
+      break;
+    case Section.shows:
+      page = VodScreen(series: true, folderId: folderId);
+      break;
+    case Section.downloads:
+      page = const DownloadsScreen();
+      break;
+    case Section.settings:
+      page = const SettingsScreen();
+      break;
+  }
+  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+}
+
+/// Folder lists, loaded once and kept for the home screen.
+class FolderCache {
+  static final Map<Section, Future<List<Genre>>> _cache = {};
+
+  static String key(Section s) => s == Section.live ? 'live' : s == Section.movies ? 'movies' : 'shows';
+
+  /// The folders you see: everything the provider has, minus the hidden ones.
+  static Future<List<Genre>> get(Section s) async {
+    final all = await all(s);
+    final h = Storage.hidden(key(s));
+    if (h.isEmpty) return all;
+    final shown = all.where((g) => !h.contains(g.id)).toList();
+    return shown;
+  }
+
+  /// Every folder the provider has.
+  static Future<List<Genre>> all(Section s) {
+    return _cache.putIfAbsent(s, () async {
+      try {
+        switch (s) {
+          case Section.live:
+            final g = await Portal.instance.liveGenres();
+            return [const Genre('fav', 'Favorites'), const Genre('*', 'All channels'), ...g];
+          case Section.movies:
+            return await Portal.instance.vodCategories(series: false);
+          case Section.shows:
+            return await Portal.instance.vodCategories(series: true);
+          default:
+            return const <Genre>[];
+        }
+      } catch (_) {
+        _cache.remove(s); // try again next time
+        return const <Genre>[];
+      }
+    });
+  }
+
+  static void clear() => _cache.clear();
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -15,84 +102,534 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _index = 0;
-
-  static const _dest = [
-    (Icons.live_tv_outlined, Icons.live_tv, 'Live TV'),
-    (Icons.movie_outlined, Icons.movie, 'Movies'),
-    (Icons.tv_outlined, Icons.tv, 'TV Shows'),
-    (Icons.download_outlined, Icons.download, 'Downloads'),
-    (Icons.settings_outlined, Icons.settings, 'Settings'),
-  ];
+  int _tile = 0;
+  int _folder = 0;
+  List<Genre> _folders = const [];
+  bool _loadingFolders = false;
+  final FocusNode _focus = FocusNode();
+  final ScrollController _folderScroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _loadFolders();
     WidgetsBinding.instance.addPostFrameCallback((_) => Updater.checkAndPrompt(context));
   }
 
-  Widget _page() {
-    switch (_index) {
-      case 0:
-        return const LiveTab();
-      case 1:
-        return const VodTab(key: ValueKey('movies'), series: false);
-      case 2:
-        return const VodTab(key: ValueKey('series'), series: true);
-      case 3:
-        return const DownloadsTab();
-      default:
-        return const SettingsTab();
+  @override
+  void dispose() {
+    _focus.dispose();
+    _folderScroll.dispose();
+    super.dispose();
+  }
+
+  Section get _section => _tiles[_tile].section;
+
+  Future<void> _loadFolders() async {
+    final s = _section;
+    setState(() {
+      _folders = const [];
+      _folder = 0;
+      _loadingFolders = s == Section.live || s == Section.movies || s == Section.shows;
+    });
+    final f = await FolderCache.get(s);
+    if (!mounted || s != _section) return;
+    setState(() {
+      _folders = f;
+      _loadingFolders = false;
+      // Live TV starts on "All channels" unless there are favourites.
+      if (s == Section.live && f.length > 1 && Storage.favorites.isEmpty) _folder = 1;
+    });
+    _scrollToFolder();
+  }
+
+  void _moveTile(int d) {
+    setState(() => _tile = (_tile + d + _tiles.length) % _tiles.length);
+    _loadFolders();
+  }
+
+  void _moveFolder(int d) {
+    if (_folders.isEmpty) return;
+    setState(() => _folder = (_folder + d).clamp(0, _folders.length - 1).toInt());
+    _scrollToFolder();
+  }
+
+  void _scrollToFolder() {
+    if (!_folderScroll.hasClients) return;
+    const rowH = 43.0;
+    final target = (_folder - 2) * rowH;
+    _folderScroll.animateTo(target.clamp(0.0, _folderScroll.position.maxScrollExtent).toDouble(),
+        duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
+  }
+
+  Future<void> _open({String? folderId}) async {
+    String? id = folderId;
+    if (id == null && _folders.isNotEmpty && _folder < _folders.length) id = _folders[_folder].id;
+    await openSection(context, _section, folderId: id);
+    if (mounted) {
+      setState(() {});
+      _focus.requestFocus();
     }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      _moveTile(-1);
+    } else if (k == LogicalKeyboardKey.arrowRight) {
+      _moveTile(1);
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      _moveFolder(-1);
+    } else if (k == LogicalKeyboardKey.arrowDown) {
+      _moveFolder(1);
+    } else if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.space) {
+      _open();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    if (wide) {
-      return Scaffold(
-        body: SafeArea(
-          child: Row(children: [
-            NavigationRail(
-              backgroundColor: AppColors.bg,
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              labelType: NavigationRailLabelType.all,
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.live_tv, color: Colors.white),
-                ),
-              ),
-              destinations: [
-                for (final d in _dest)
-                  NavigationRailDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: Text(d.$3)),
-              ],
+    final size = MediaQuery.sizeOf(context);
+    final wide = !isPhonePortrait(context); // upright phones get the phone home screen
+    return Scaffold(
+      backgroundColor: AppColors.bgDeep,
+      body: ClassicBackground(
+        child: SafeArea(child: wide ? _wide(size) : _phone()),
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------- big screens
+
+  Widget _wide(Size size) {
+    final t = _tiles[_tile];
+    final prev = _tiles[(_tile - 1 + _tiles.length) % _tiles.length];
+    final next = _tiles[(_tile + 1) % _tiles.length];
+    return Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: ExcludeFocus(
+        child: Stack(children: [
+          // Top: logo and date
+          Positioned(
+            left: 36,
+            top: 24,
+            child: Row(children: const [
+              AppLogo(size: 44),
+              SizedBox(width: 12),
+              Text(kAppName, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+            ]),
+          ),
+          Positioned(right: 0, top: 26, child: _DateBar()),
+          // Right: last watched + downloads
+          Positioned(right: 40, top: 92, width: 250, child: _InfoBox(onOpenDownloads: () => openSection(context, Section.downloads))),
+          // Folder pop-up above the middle tile
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 84,
+            bottom: 280,
+            child: Center(child: SizedBox(width: 420, child: _folderPanel(t))),
+          ),
+          // Tiles
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 34,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              _ArrowButton(left: true, onTap: () => _moveTile(-1)),
+              const SizedBox(width: 18),
+              _TileCard(tile: prev, big: false, onTap: () => _moveTile(-1)),
+              const SizedBox(width: 22),
+              _TileCard(tile: t, big: true, onTap: () => _open()),
+              const SizedBox(width: 22),
+              _TileCard(tile: next, big: false, onTap: () => _moveTile(1)),
+              const SizedBox(width: 18),
+              _ArrowButton(left: false, onTap: () => _moveTile(1)),
+            ]),
+          ),
+          const Positioned(
+            left: 36,
+            bottom: 8,
+            child: Text('OK = open    ◄ ► = switch    ▲ ▼ = folder', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _folderPanel(_Tile t) {
+    Widget inner;
+    if (_loadingFolders) {
+      inner = const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()));
+    } else if (_folders.isEmpty) {
+      final msg = switch (t.section) {
+        Section.downloads => 'Your saved movies and episodes.\nPress OK to open.',
+        Section.settings => 'Device ID, provider link, updates.\nPress OK to open.',
+        _ => 'No folders found.\nPress OK to open anyway.',
+      };
+      inner = Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 17, height: 1.5)),
+      );
+    } else {
+      inner = Column(mainAxisSize: MainAxisSize.min, children: [
+        _Chevron(up: true, onTap: () => _moveFolder(-1)),
+        Flexible(
+          child: ListView.builder(
+            controller: _folderScroll,
+            shrinkWrap: true,
+            itemCount: _folders.length,
+            itemExtent: 43,
+            itemBuilder: (_, i) => GlossyRow(
+              title: _folders[i].title.toUpperCase(),
+              selected: i == _folder,
+              onTap: () {
+                if (i == _folder) {
+                  _open();
+                } else {
+                  setState(() => _folder = i);
+                }
+              },
             ),
-            const VerticalDivider(width: 1, color: AppColors.surface2),
-            Expanded(child: _page()),
+          ),
+        ),
+        _Chevron(up: false, onTap: () => _moveFolder(1)),
+      ]);
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: const Color(0x4778A0D7),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x59AAC8F0)),
+      ),
+      child: inner,
+    );
+  }
+
+  // ---------------------------------------------------------------- phones
+
+  Widget _phone() {
+    final t = _tiles[_tile];
+    var host = Storage.kind == 'xtream' ? Storage.xtUrl : Storage.portalUrl;
+    try {
+      final u = Uri.parse(host.startsWith('http') ? host : 'http://$host');
+      if (u.host.isNotEmpty) host = u.host;
+    } catch (_) {}
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 20), children: [
+      // Date and time, top right
+      Row(children: [
+        const AppLogo(size: 38),
+        const Spacer(),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: const [
+          ClockText(withDate: true, style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+          SizedBox(height: 2),
+          ClockText(style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+        ]),
+      ]),
+      const SizedBox(height: 16),
+      // Device info
+      ClassicPanel(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+        child: Column(children: [
+          const Text('Device info', style: TextStyle(fontSize: 17, color: AppColors.muted, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          _infoLine('Provider', host.isEmpty ? '—' : host),
+          _infoLine('App version', kAppBuild > 0 ? '1.0.$kAppBuild' : '1.0'),
+          const SizedBox(height: 12),
+          Text('Device ID: ${Storage.mac}',
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFFF2C94C))),
+          const SizedBox(height: 2),
+          const Text('(Give this ID to your IPTV provider)', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 14)),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      // Folders for the tile below
+      Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: const Color(0x4778A0D7),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0x59AAC8F0)),
+        ),
+        child: SizedBox(height: 4 * 43.0 + 4, child: _phoneFolders(t)),
+      ),
+      const SizedBox(height: 14),
+      // The tile: swipe or tap the arrows to switch, tap the picture to open
+      GestureDetector(
+        onHorizontalDragEnd: (d) {
+          final v = d.primaryVelocity ?? 0;
+          if (v < -200) _moveTile(1);
+          if (v > 200) _moveTile(-1);
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          decoration: BoxDecoration(
+            color: const Color(0x4D78A0D7),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0x66AAC8F0)),
+          ),
+          child: Column(children: [
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(children: [
+                Positioned.fill(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => _open(),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: t.colors),
+                        ),
+                        child: Center(child: Icon(t.icon, size: 84, color: Colors.white)),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: IconButton(
+                    tooltip: 'Previous',
+                    iconSize: 56,
+                    onPressed: () => _moveTile(-1),
+                    icon: const Icon(Icons.chevron_left, color: Color(0xDDFFFFFF)),
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: IconButton(
+                    tooltip: 'Next',
+                    iconSize: 56,
+                    onPressed: () => _moveTile(1),
+                    icon: const Icon(Icons.chevron_right, color: Color(0xDDFFFFFF)),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            Text(t.label, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
           ]),
         ),
-      );
+      ),
+    ]);
+  }
+
+  Widget _infoLine(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(text: '$label: ', style: const TextStyle(color: AppColors.muted)),
+          TextSpan(text: value, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 16),
+      ),
+    );
+  }
+
+  Widget _phoneFolders(_Tile t) {
+    if (_loadingFolders) return const Center(child: CircularProgressIndicator());
+    if (_folders.isEmpty) {
+      final msg = switch (t.section) {
+        Section.downloads => 'Your saved movies and episodes.\nTap the picture to open.',
+        Section.settings => 'Device ID, provider link, updates.\nTap the picture to open.',
+        _ => 'No folders found.\nTap the picture to open anyway.',
+      };
+      return Center(child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 16, height: 1.5)));
     }
-    return Scaffold(
-      body: SafeArea(bottom: false, child: _page()),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF12161C),
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          for (final d in _dest) NavigationDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: d.$3),
-        ],
+    return ListView.builder(
+      itemCount: _folders.length,
+      itemExtent: 43,
+      itemBuilder: (_, i) => GlossyRow(
+        title: _folders[i].title.toUpperCase(),
+        selected: i == _folder,
+        // One tap opens the folder straight away on a phone.
+        onTap: () {
+          setState(() => _folder = i);
+          _open(folderId: _folders[i].id);
+        },
       ),
     );
   }
 }
 
-/// Shared "something went wrong" view with a retry button.
+class _TileCard extends StatelessWidget {
+  final _Tile tile;
+  final bool big;
+  final VoidCallback onTap;
+  const _TileCard({required this.tile, required this.big, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = big ? 300.0 : 270.0;
+    final h = big ? 150.0 : 124.0;
+    final card = Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: tile.colors),
+        border: big ? Border.all(color: Colors.white, width: 3) : null,
+      ),
+      child: Icon(tile.icon, size: big ? 78 : 64, color: Colors.white),
+    );
+    final label = Text(tile.label,
+        style: TextStyle(fontSize: big ? 32 : 26, fontWeight: big ? FontWeight.w700 : FontWeight.w500, color: big ? Colors.white : const Color(0xFFC9D8EE), letterSpacing: 0.5));
+    return GestureDetector(
+      onTap: onTap,
+      child: big
+          ? Container(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              decoration: BoxDecoration(
+                color: const Color(0x4D78A0D7),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0x66AAC8F0)),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [card, const SizedBox(height: 8), label]),
+            )
+          : Opacity(opacity: 0.85, child: Column(mainAxisSize: MainAxisSize.min, children: [card, const SizedBox(height: 10), label])),
+    );
+  }
+}
+
+class _PhoneTile extends StatelessWidget {
+  final _Tile tile;
+  final bool autofocus;
+  final VoidCallback onTap;
+  const _PhoneTile({required this.tile, required this.onTap, this.autofocus = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        autofocus: autofocus,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        focusColor: Colors.white24,
+        child: Ink(
+          height: 86,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: tile.colors),
+            border: Border.all(color: const Color(0x66FFFFFF)),
+          ),
+          child: Row(children: [
+            const SizedBox(width: 20),
+            Icon(tile.icon, size: 44, color: Colors.white),
+            const SizedBox(width: 18),
+            Expanded(child: Text(tile.label, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 0.5))),
+            const Icon(Icons.chevron_right, color: Colors.white, size: 32),
+            const SizedBox(width: 12),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArrowButton extends StatelessWidget {
+  final bool left;
+  final VoidCallback onTap;
+  const _ArrowButton({required this.left, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 70),
+      child: IconButton(
+        iconSize: 52,
+        tooltip: left ? 'Previous' : 'Next',
+        onPressed: onTap,
+        icon: Icon(left ? Icons.chevron_left : Icons.chevron_right, color: Colors.white),
+      ),
+    );
+  }
+}
+
+class _Chevron extends StatelessWidget {
+  final bool up;
+  final VoidCallback onTap;
+  const _Chevron({required this.up, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: 26,
+        child: Center(child: Icon(up ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: Colors.white, size: 28)),
+      ),
+    );
+  }
+}
+
+class _DateBar extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.fromLTRB(28, 0, 40, 0),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [Color(0xFF0A2348), Color(0xFF0F2F5E)]),
+        border: Border.symmetric(horizontal: BorderSide(color: AppColors.border)),
+      ),
+      alignment: Alignment.center,
+      child: const ClockText(withDate: true),
+    );
+  }
+}
+
+/// "Last watched" and downloads summary.
+class _InfoBox extends StatelessWidget {
+  final VoidCallback onOpenDownloads;
+  const _InfoBox({required this.onOpenDownloads});
+
+  @override
+  Widget build(BuildContext context) {
+    final last = Storage.lastChannelName;
+    return AnimatedBuilder(
+      animation: Downloads.instance,
+      builder: (_, __) {
+        final tasks = Downloads.instance.tasks;
+        final ready = tasks.where((t) => t.status == DlStatus.done).length;
+        final active = tasks.where((t) => t.status == DlStatus.downloading || t.status == DlStatus.queued).length;
+        return ClassicPanel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('LAST WATCHED', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: AppColors.accentLight)),
+            const SizedBox(height: 4),
+            Text(last.isEmpty ? 'Nothing yet' : last, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+            const Text('DOWNLOADS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.5, color: AppColors.accentLight)),
+            const SizedBox(height: 4),
+            Text(
+              ready == 0 && active == 0 ? 'None yet' : '$ready ready${active > 0 ? ' · $active in progress' : ''}',
+              style: const TextStyle(fontSize: 16, color: Color(0xFFC9D8EE)),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// "Something went wrong" with a retry button.
 class ErrorView extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
@@ -103,46 +640,18 @@ class ErrorView extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.wifi_off, size: 40, color: AppColors.muted),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
-          const SizedBox(height: 16),
-          FilledButton(autofocus: true, onPressed: onRetry, child: const Text('Try again')),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Horizontal category chips.
-class CategoryChips extends StatelessWidget {
-  final List<(String, String)> items; // (id, label)
-  final String selected;
-  final ValueChanged<String> onSelected;
-  const CategoryChips({super.key, required this.items, required this.selected, required this.onSelected});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final it = items[i];
-          return ChoiceChip(
-            label: Text(it.$2),
-            selected: it.$1 == selected,
-            onSelected: (_) => onSelected(it.$1),
-            showCheckmark: false,
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surface,
-            side: const BorderSide(color: AppColors.border),
-          );
-        },
+        child: ClassicPanel(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.wifi_off, size: 36, color: AppColors.muted),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFC9D8EE), height: 1.4)),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(autofocus: true, onPressed: onRetry, child: const Text('TRY AGAIN')),
+          ]),
+        ),
       ),
     );
   }

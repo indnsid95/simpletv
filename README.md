@@ -38,7 +38,8 @@ Go to https://github.com and sign up (free).
 | Android phone / TV box | `SimpleTV-android.apk` | Download, open it, allow "Install unknown apps" if asked, tap Install. On a TV box, use the free "Downloader" app with the APK link. |
 | Windows | `SimpleTV-windows.zip` | Unzip, run `simple_tv.exe`. If SmartScreen warns, click More info → Run anyway. |
 | Mac | `SimpleTV-macos.zip` | Unzip, right-click `simple_tv.app` → Open → Open (needed once because it isn't from the App Store). |
-| Linux | `SimpleTV-linux.tar.gz` | Install mpv first (`sudo apt install libmpv2` or `libmpv1`), extract, run `bundle/simple_tv`. |
+| iPhone / iPad | `SimpleTV-iphone-ipad.ipa` | No App Store needed. On a computer, install the free **Sideloadly** (sideloadly.io), plug in the iPhone/iPad, drag the `.ipa` in, sign in with your Apple ID, press Start. On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID; on iOS 16+ also turn on Settings → Privacy & Security → Developer Mode. With a free Apple ID it must be re-installed every 7 days (Sideloadly can do it over Wi-Fi), or use AltStore, which refreshes it for you. |
+| Linux | `SimpleTV-linux-x86_64.AppImage` | One file, nothing to install. The first time: right-click → Properties → Permissions → tick "Allow executing file as program" (or run `chmod +x SimpleTV-linux-x86_64.AppImage`). Then double-click it. |
 
 ## Updates
 Every time the code on GitHub changes, a new Release is built automatically (all versions, including the web one).

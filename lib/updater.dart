@@ -37,6 +37,7 @@ class Updater {
     if (Platform.isWindows) return 'windows';
     if (Platform.isMacOS) return 'macos';
     if (Platform.isLinux) return 'linux';
+    if (Platform.isIOS) return 'iphone'; // the .ipa: install it again with Sideloadly / AltStore
     return '';
   }
 
@@ -111,12 +112,16 @@ class Updater {
       final j = jsonDecode(res.body) as Map<String, dynamic>;
       final build = int.tryParse('${j['tag_name'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
       if (build <= kAppBuild) return null;
+      UpdateInfo? found;
       for (final a in (j['assets'] as List?) ?? const []) {
         final name = '${a['name']}'.toLowerCase();
-        if (name.contains(platformKey)) {
-          return UpdateInfo(build, '${a['browser_download_url']}', 'github', 'GitHub');
-        }
+        if (!name.contains(platformKey)) continue;
+        final info = UpdateInfo(build, '${a['browser_download_url']}', 'github', 'GitHub');
+        // On Linux the one-file AppImage is preferred over the .tar.gz.
+        if (name.endsWith('.appimage')) return info;
+        found ??= info;
       }
+      return found;
     } catch (_) {}
     return null;
   }

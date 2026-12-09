@@ -35,6 +35,13 @@ class Portal {
 
   bool get isM3u => _isM3u;
 
+  // Username + password providers ("Xtream Codes", as used by Kodi/TiviMate).
+  bool _isXt = false;
+  String _xtBase = '';
+  String _xtFmt = 'ts';
+  static const _xtUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+  final Map<String, Future<dynamic>> _xtCache = {};
+
   String get _portalUrl => Storage.portalUrl;
   String get _mac => Storage.mac;
 
@@ -48,7 +55,17 @@ class Portal {
       };
 
   /// Headers to send with the video stream itself.
-  Map<String, String> get streamHeaders => _isM3u ? const {} : {'User-Agent': _ua};
+  /// Some providers check the device ID on the video request too.
+  Map<String, String> get streamHeaders => _isM3u
+      ? const {}
+      : _isXt
+      ? const {'User-Agent': _xtUa}
+      : {
+          'User-Agent': _ua,
+          'X-User-Agent': 'Model: MAG250; Link: WiFi',
+          'Cookie': 'mac=${Uri.encodeComponent(_mac)}; stb_lang=en; timezone=Europe/London',
+          'Referer': _portalUrl,
+        };
 
   static bool looksLikeM3u(String url) {
     final u = url.toLowerCase();
@@ -58,10 +75,27 @@ class Portal {
   // ---------------------------------------------------------------- connect
 
   Future<void> connect({bool force = false}) async {
-    final key = '$_portalUrl|$_mac';
-    if (!force && _connectedFor == key && (_token.isNotEmpty || _isM3u)) return;
+    final xt = Storage.kind == 'xtream';
+    final key = xt ? 'xt|${Storage.xtUrl}|${Storage.xtUser}' : '$_portalUrl|$_mac';
+    if (!force && _connectedFor == key && (_token.isNotEmpty || _isM3u || _isXt)) return;
+    _isXt = false;
+    _xtCache.clear();
+    if (xt) {
+      await _xtLogin();
+      _isXt = true;
+      _isM3u = false;
+      _connectedFor = key;
+      _catCache.clear();
+      _pageCache.clear();
+      _listCache.clear();
+      return;
+    }
     _token = '';
     _endpoint = '';
+    _filesOnly = false;
+    _catCache.clear();
+    _pageCache.clear();
+    _listCache.clear();
     _isM3u = looksLikeM3u(_portalUrl);
     if (_isM3u) {
       await _loadM3u();
@@ -121,11 +155,42 @@ class Portal {
     }
   }
 
+  // Ask gently: a short gap between questions, and wait when the provider
+  // says "too many" (429) — providers block devices that ask too fast.
+  static DateTime _nextOk = DateTime.fromMillisecondsSinceEpoch(0);
+  static DateTime _slowUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> _pace() async {
+    final now = DateTime.now();
+    final gap = Duration(milliseconds: now.isBefore(_slowUntil) ? 500 : 150);
+    final start = _nextOk.isAfter(now) ? _nextOk : now;
+    _nextOk = start.add(gap);
+    final wait = start.difference(now);
+    if (wait > Duration.zero) await Future.delayed(wait);
+  }
+
   Future<dynamic> _call(Map<String, String> params, {bool retry = true}) async {
     if (_endpoint.isEmpty) throw PortalException('Not connected');
     final q = {...params, 'JsHttpRequest': '1-xml'};
     final uri = Uri.parse(_endpoint).replace(queryParameters: q);
-    final res = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+    late http.Response res;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      await _pace();
+      try {
+        res = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 25));
+      } catch (e) {
+        throw PortalException("Your provider didn't answer. Try again in a moment.");
+      }
+      if (res.statusCode != 429 || attempt == 3) break;
+      final after = int.tryParse(res.headers['retry-after'] ?? '') ?? (2 << attempt);
+      final pause = Duration(seconds: after > 15 ? 15 : after);
+      final until = DateTime.now().add(pause);
+      if (until.isAfter(_nextOk)) _nextOk = until;
+      _slowUntil = DateTime.now().add(const Duration(seconds: 90));
+    }
+    if (res.statusCode == 429) {
+      throw PortalException('Your provider is busy (it says SimpleTV asked too fast). Wait a few seconds and try again.');
+    }
     final body = res.body;
     final authFailed = res.statusCode == 401 || res.statusCode == 403 || body.contains('Authorization failed');
     if (authFailed && retry) {
@@ -137,7 +202,15 @@ class Portal {
     try {
       decoded = jsonDecode(body);
     } catch (_) {
-      throw PortalException('Provider sent an unexpected reply');
+      // Some portals put a PHP warning or other text before the data.
+      final i = body.indexOf('{"js"') >= 0 ? body.indexOf('{"js"') : body.indexOf('{');
+      final j = body.lastIndexOf('}');
+      if (i >= 0 && j > i) {
+        try {
+          decoded = jsonDecode(body.substring(i, j + 1));
+        } catch (_) {}
+      }
+      if (decoded == null) throw PortalException('Provider sent an unexpected reply');
     }
     if (decoded is Map && decoded.containsKey('js')) return decoded['js'];
     return decoded;
@@ -154,6 +227,7 @@ class Portal {
 
   Future<List<Genre>> liveGenres() async {
     await connect();
+    if (_isXt) return _xtLiveGenres();
     if (_isM3u) return _m3uGenres;
     final js = await _call({'type': 'itv', 'action': 'get_genres'});
     final out = <Genre>[];
@@ -182,6 +256,7 @@ class Portal {
   /// Some providers don't allow this; then it returns an empty list.
   Future<List<Channel>> liveChannels() async {
     await connect();
+    if (_isXt) return _xtChannels();
     if (_isM3u) return _m3uLive;
     final out = <Channel>[];
     try {
@@ -200,8 +275,8 @@ class Portal {
   /// One page of channels in a folder ('*' = all channels).
   Future<ChannelPage> liveChannelsPage(String genreId, int page, {String search = ''}) async {
     await connect();
-    if (_isM3u) {
-      Iterable<Channel> list = _m3uLive;
+    if (_isM3u || _isXt) {
+      Iterable<Channel> list = _isXt ? await _xtChannels() : _m3uLive;
       if (genreId != '*') list = list.where((c) => c.genreId == genreId);
       if (search.isNotEmpty) {
         final s = search.toLowerCase();
@@ -250,6 +325,7 @@ class Portal {
   }
 
   Future<List<EpgItem>> shortEpg(Channel ch) async {
+    if (_isXt) return _xtEpg(ch);
     if (_isM3u) return const [];
     try {
       final js = await _call({'type': 'itv', 'action': 'get_short_epg', 'ch_id': ch.id, 'size': '4'});
@@ -282,30 +358,74 @@ class Portal {
 
   // ------------------------------------------------------- movies & shows
 
-  Future<List<Genre>> vodCategories({required bool series}) async {
-    await connect();
-    if (_isM3u) return const [Genre('*', 'All')];
+  Future<List<Genre>> _rawCategories(String type) async {
+    final key = '$_connectedFor|cats|$type';
+    final hit = _catCache[key];
+    if (hit != null && hit.isNotEmpty) return hit;
     try {
-      final js = await _call({'type': series ? 'series' : 'vod', 'action': 'get_categories'});
+      final js = await _call({'type': type, 'action': 'get_categories'});
       final out = <Genre>[];
       if (js is List) {
         for (final g in js) {
           if (g is Map) out.add(Genre('${g['id']}', '${g['title'] ?? g['name'] ?? ''}'));
         }
       }
+      if (out.isNotEmpty) _catCache[key] = out;
       return out;
     } catch (_) {
-      return const [];
+      return <Genre>[];
     }
   }
 
-  Future<VodPage> vodItems({required bool series, required String categoryId, int page = 1, String search = ''}) async {
+  final Map<String, List<Genre>> _catCache = {};
+
+  // Some providers have a separate "series" section. Others keep TV shows
+  // inside the movie section as their own folders. Those folders get a "v:"
+  // in front so we know to ask the movie section for them.
+  static final _showWords = RegExp(
+      r'series|serie|\bshows?\b|tv ?shows?|\btv\b|season|episod|novela|dizi|anime|docuseries|sitcom|k-?drama',
+      caseSensitive: false);
+  static final _movieWords = RegExp(r'movie|film|cinema', caseSensitive: false);
+  static bool _isShowFolder(String title) => _showWords.hasMatch(title) && !_movieWords.hasMatch(title);
+
+  /// Every folder the provider has. Movies: the movie folders. TV Shows: the
+  /// show section's folders plus show folders kept in the movie section.
+  Future<List<Genre>> vodCategories({required bool series}) async {
     await connect();
-    if (_isM3u) {
-      var list = series ? _m3uSeries : _m3uMovies;
+    if (_isM3u) return const [Genre('*', 'All')];
+    if (_isXt) {
+      final c = await _xtOnce(series ? 'scats' : 'vcats', () => _xt(series ? 'get_series_categories' : 'get_vod_categories'));
+      return [const Genre('*', 'All'), ..._xtCats(c)];
+    }
+    final vod = await _rawCategories('vod');
+    if (!series) {
+      final movies = vod.where((g) => g.id == '*' || !_isShowFolder(g.title)).toList();
+      return movies.isEmpty ? vod : movies;
+    }
+    final shows = (await _rawCategories('series')).where((g) => g.id != '*').toList();
+    final seen = shows.map((g) => g.title.trim().toLowerCase()).toSet();
+    for (final g in vod) {
+      if (g.id != '*' && _isShowFolder(g.title) && !seen.contains(g.title.trim().toLowerCase())) {
+        shows.add(Genre('v:${g.id}', g.title));
+      }
+    }
+    if (shows.isNotEmpty) return shows;
+    return vod.where((g) => g.id != '*').map((g) => Genre('v:${g.id}', g.title)).toList();
+  }
+
+  /// [byName]: A–Z instead of newest first.
+  Future<VodPage> vodItems({required bool series, required String categoryId, int page = 1, String search = '', bool byName = false}) async {
+    await connect();
+    if (_isM3u || _isXt) {
+      var list = _isXt ? await _xtItems(series, categoryId) : (series ? _m3uSeries : _m3uMovies);
+      if (byName) {
+        list = [...list]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      } else if (_isXt && !series) {
+        list = [...list]..sort((a, b) => b.added.compareTo(a.added));
+      }
       if (search.isNotEmpty) {
-        final s = search.toLowerCase();
-        list = list.where((v) => v.name.toLowerCase().contains(s)).toList();
+        list = list.where((v) => nameMatches(search, v.name)).toList();
+        list = _rank(list, search);
       }
       const per = 60;
       final pages = (list.length / per).ceil();
@@ -314,13 +434,40 @@ class Portal {
       final items = start >= list.length ? <VodItem>[] : list.sublist(start, end);
       return VodPage(items, pages == 0 ? 1 : pages);
     }
+    var type = series ? 'series' : 'vod';
+    var cat = categoryId;
+    if (cat.startsWith('v:')) {
+      type = 'vod';
+      cat = cat.substring(2);
+    }
+    final key = '$_connectedFor|vod|$type|$cat|$page|$search|$byName';
+    final hit = _pageCache[key];
+    if (hit != null && search.isEmpty) return hit;
+    final r = await _vodPage(type: type, categoryId: cat, page: page, search: search, forceSeries: series, byName: byName);
+    if (r.items.isNotEmpty && search.isEmpty) _pageCache[key] = r;
+    return r;
+  }
+
+  final Map<String, VodPage> _pageCache = {};
+
+  Future<VodPage> _vodPage({required String type, required String categoryId, required int page, required String search, required bool forceSeries, bool byName = false}) async {
+    final series = forceSeries;
+    // The same details a real MAG box sends; some providers stall without them.
     final js = await _call({
-      'type': series ? 'series' : 'vod',
+      'type': type,
       'action': 'get_ordered_list',
       'category': categoryId,
-      'genre': categoryId,
+      'genre': '*',
+      'movie_id': '0',
+      'season_id': '0',
+      'episode_id': '0',
+      'row': '0',
+      'fav': '0',
+      'hd': '0',
+      'not_ended': '0',
+      'abc': '*',
       'p': '$page',
-      'sortby': 'added',
+      'sortby': byName ? 'name' : 'added',
       if (search.isNotEmpty) 'search': search,
     });
     final out = <VodItem>[];
@@ -345,52 +492,465 @@ class Portal {
         }
       }
     }
+    if (search.isNotEmpty) {
+      // Providers often search descriptions too: keep titles whose name has what was typed.
+      return VodPage(_rank(out.where((v) => nameMatches(search, v.name)).toList(), search), pages < 1 ? 1 : pages);
+    }
     return VodPage(out, pages < 1 ? 1 : pages);
   }
 
-  Future<List<Season>> seasons(VodItem show) async {
-    await connect();
-    if (_isM3u || show.direct) return [Season(show.id, 'Episode', show.cmd, const [1])];
-    for (final type in ['series', 'vod']) {
+  static String _norm(String t) {
+    const from = 'àáâãäåèéêëìíîïòóôõöùúûüñçýÿ';
+    const to = 'aaaaaaeeeeiiiiooooouuuuncyy';
+    final b = StringBuffer();
+    for (final ch in t.toLowerCase().split('')) {
+      final i = from.indexOf(ch);
+      b.write(i >= 0 ? to[i] : ch);
+    }
+    return b.toString().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+  }
+
+  /// Every word typed appears in the name (any order, any case, accents ignored).
+  static bool nameMatches(String q, String name) {
+    final n = ' ${_norm(name)} ';
+    final words = _norm(q).split(' ').where((w) => w.isNotEmpty);
+    return words.every((w) => n.contains(w));
+  }
+
+  /// Best matches first: the exact title, then titles that start with it.
+  static List<VodItem> _rank(List<VodItem> list, String search) {
+    final q = _norm(search);
+    int rank(VodItem v) {
+      final n = _norm(v.name.replaceAll(RegExp(r'\s*\(.*?\)\s*$'), ''));
+      if (n == q) return 0;
+      if (n.startsWith(q)) return 1;
+      if (RegExp('\\b${RegExp.escape(q)}\\b').hasMatch(n)) return 2;
+      return 3;
+    }
+    final ranked = [for (var i = 0; i < list.length; i++) MapEntry(i, list[i])];
+    ranked.sort((a, b) {
+      final c = rank(a.value).compareTo(rank(b.value));
+      return c != 0 ? c : a.key.compareTo(b.key);
+    });
+    return [for (final e in ranked) e.value];
+  }
+
+  /// One page inside a title: its files (movie), seasons, or episodes.
+  Future<List<Map>> _list(String movieId, {String seasonId = '0', String episodeId = '0'}) async {
+    for (final type in ['vod', 'series']) {
       try {
-        final js = await _call({'type': type, 'action': 'get_ordered_list', 'movie_id': show.id, 'season_id': '0', 'episode_id': '0', 'p': '1'});
+        final js = await _call({
+          'type': type, 'action': 'get_ordered_list', 'movie_id': movieId, 'season_id': seasonId,
+          'episode_id': episodeId, 'row': '0', 'p': '1', 'sortby': 'added', 'fav': '0', 'hd': '0',
+          'not_ended': '0', 'abc': '*', 'genre': '*', 'category': '*',
+        });
         final data = js is Map ? js['data'] : null;
-        if (data is List && data.isNotEmpty) {
-          final out = <Season>[];
-          for (final s in data) {
-            if (s is! Map) continue;
-            final eps = <int>[];
-            final raw = s['series'];
-            if (raw is List) {
-              for (final e in raw) {
-                final n = int.tryParse('$e');
-                if (n != null) eps.add(n);
-              }
-            }
-            out.add(Season('${s['id']}', '${s['name'] ?? 'Season'}', '${s['cmd'] ?? ''}', eps.isEmpty ? [1] : eps));
-          }
-          return out;
-        }
+        if (data is List && data.isNotEmpty) return data.whereType<Map>().toList();
       } catch (_) {}
     }
     return const [];
   }
 
+  /// Every season / episode of a show, across all pages (remembered).
+  Future<List<Map>> _listAll(String movieId, {String seasonId = '0'}) {
+    final key = '$_connectedFor|list|$movieId|$seasonId';
+    final hit = _listCache[key];
+    if (hit != null) return hit;
+    final f = () async {
+      for (final type in ['vod', 'series']) {
+        final out = <Map>[];
+        var page = 1, pages = 1;
+        while (page <= pages && page <= 40) {
+          dynamic js;
+          try {
+            js = await _call({
+              'type': type, 'action': 'get_ordered_list', 'movie_id': movieId, 'season_id': seasonId,
+              'episode_id': '0', 'row': '0', 'p': '$page', 'sortby': 'added', 'fav': '0', 'hd': '0',
+              'not_ended': '0', 'abc': '*', 'genre': '*', 'category': '*',
+            });
+          } catch (_) {
+            break;
+          }
+          final data = js is Map ? js['data'] : null;
+          if (data is! List || data.isEmpty) break;
+          out.addAll(data.whereType<Map>());
+          final total = int.tryParse('${js['total_items']}') ?? 0;
+          final per = int.tryParse('${js['max_page_items']}') ?? 0;
+          pages = per > 0 ? (total / per).ceil() : 1;
+          page++;
+        }
+        if (out.isNotEmpty) return out;
+      }
+      return <Map>[];
+    }();
+    _listCache[key] = f;
+    f.then((v) {
+      if (v.isEmpty) _listCache.remove(key);
+    }, onError: (_) => _listCache.remove(key));
+    return f;
+  }
+
+  final Map<String, Future<List<Map>>> _listCache = {};
+
+  static int _epNumber(Map item, int index) {
+    for (final k in ['series_number', 'episode_number', 'number']) {
+      final n = int.tryParse('${item[k] ?? ''}');
+      if (n != null && n > 0) return n;
+    }
+    final name = '${item['name'] ?? ''}';
+    final m = RegExp(r'(?:\bE|episode\s*|ep\.?\s*)(\d+)', caseSensitive: false).firstMatch(name) ?? RegExp(r'(\d+)').firstMatch(name);
+    return m != null ? int.parse(m.group(1)!) : index + 1;
+  }
+
+  /// Episode numbers for a season's list; plain 1, 2, 3… when the names
+  /// don't give one clear number per episode.
+  static List<int> _epNumbers(List<Map> list) {
+    final nums = [for (var i = 0; i < list.length; i++) _epNumber(list[i], i)];
+    return nums.toSet().length == nums.length ? nums : [for (var i = 0; i < list.length; i++) i + 1];
+  }
+
+  /// A show's seasons. Opens fast: seasons whose episodes aren't known yet
+  /// have `episodes == null`; get them with [loadEpisodes].
+  Future<List<Season>> seasons(VodItem show) async {
+    await connect();
+    if (_isXt) return _xtSeasons(show);
+    if (_isM3u || show.direct) return [Season(show.id, 'Episode', show.cmd, const [1])];
+    final data = await _listAll(show.id);
+    final out = <Season>[];
+    for (final s in data) {
+      final eps = <int>[];
+      final raw = s['series'];
+      if (raw is List) {
+        for (final e in raw) {
+          final n = int.tryParse('$e');
+          if (n != null) eps.add(n);
+        }
+      }
+      out.add(Season('${s['id']}', '${s['name'] ?? 'Season'}', '${s['cmd'] ?? ''}', eps.isEmpty ? null : eps));
+    }
+    // The first season right away, the rest quietly one by one.
+    final need = out.where((s) => s.episodes == null).toList();
+    if (need.isNotEmpty) {
+      await loadEpisodes(show, need.first);
+      () async {
+        for (final s in need.skip(1)) {
+          try {
+            await loadEpisodes(show, s);
+          } catch (_) {}
+        }
+      }();
+    }
+    return out;
+  }
+
+  /// Fills in a season's episodes (newer portals list them per season).
+  Future<Season> loadEpisodes(VodItem show, Season s) async {
+    if (s.episodes != null || _isXt) {
+      s.episodes ??= const [1];
+      return s;
+    }
+    final list = await _listAll(show.id, seasonId: s.id);
+    final nums = _epNumbers(list);
+    final pairs = [for (var i = 0; i < list.length; i++) MapEntry(nums[i], list[i])]..sort((a, b) => a.key.compareTo(b.key));
+    s.titles = {for (final p in pairs) '${p.key}': '${p.value['name'] ?? ''}'};
+    s.episodes = pairs.isEmpty ? const [1] : [for (final p in pairs) p.key];
+    return s;
+  }
+
+  bool _filesOnly = false; // this provider only answers the "file" way
+
+  /// Asks the provider for a playable link. Returns null and the reason if none.
+  Future<(String?, String)> _create(String cmd, int? episode, bool download) async {
+    var err = '';
+    for (final storage in ['undefined', '']) {
+      try {
+        final js = await _call({
+          'type': 'vod', 'action': 'create_link', 'cmd': cmd, 'series': episode?.toString() ?? '',
+          'forced_storage': storage, 'disable_ad': '0', 'download': download ? '1' : '0',
+        });
+        if (js is Map) {
+          final c = _cleanCmd('${js['cmd'] ?? ''}');
+          if (c.isNotEmpty && c != 'null') return (c, '');
+          err = '${js['error'] ?? ''}';
+          if (err == 'nothing_to_play') break;
+        }
+      } catch (e) {
+        err = '$e';
+      }
+    }
+    return (null, err);
+  }
+
+  /// A title's video files: ask for each the way MAG boxes do,
+  /// /media/file_<file id>.mpg, then by the file's own address.
+  Future<(String?, String)> _playFiles(List<Map> files, bool download) async {
+    var err = '';
+    for (final f in files.where((f) => f['series'] is! List).take(4)) {
+      final id = '${f['id'] ?? ''}';
+      final tries = [if (id.isNotEmpty) '/media/file_$id.mpg', if ('${f['cmd'] ?? ''}'.isNotEmpty) '${f['cmd']}'];
+      for (final c in tries) {
+        final (link, e) = await _create(c, null, download);
+        if (link != null) return (link, '');
+        if (e.isNotEmpty) err = e;
+      }
+    }
+    return (null, err);
+  }
+
   /// Url for a movie, or for an episode when [episode] is given.
-  Future<String> vodUrl(String cmd, {int? episode, bool direct = false, bool forDownload = false}) async {
+  /// [movieId] / [seasonId] let newer portals find the right file.
+  Future<String> vodUrl(String cmd, {int? episode, bool direct = false, bool forDownload = false, String movieId = '', String seasonId = ''}) async {
     if (direct) return cmd;
     await connect();
-    final js = await _call({
-      'type': 'vod',
-      'action': 'create_link',
-      'cmd': cmd,
-      'series': episode?.toString() ?? '',
-      'forced_storage': 'undefined',
-      'disable_ad': '0',
-      'download': forDownload ? '1' : '0',
+    if (_isXt) {
+      if (episode != null && movieId.isNotEmpty) return _xtEpisodeUrl(movieId, seasonId, episode);
+      if (cmd.isNotEmpty) return cmd;
+      throw PortalException("This video isn't available right now.");
+    }
+    var err = '';
+    // 1. The classic way: the title's own command.
+    if (cmd.isNotEmpty && cmd != 'null' && !(movieId.isNotEmpty && _filesOnly)) {
+      final (link, e) = await _create(cmd, episode, forDownload);
+      if (link != null) return link;
+      err = e;
+    }
+    // 2. The newer way: look inside the title for its files, or the season for its episodes.
+    if (movieId.isNotEmpty) {
+      if (episode != null && seasonId.isNotEmpty) {
+        final eps = await _listAll(movieId, seasonId: seasonId);
+        final nums = _epNumbers(eps);
+        Map? match;
+        for (var i = 0; i < eps.length; i++) {
+          if (nums[i] == episode) {
+            match = eps[i];
+            break;
+          }
+        }
+        if (match == null && episode > 0 && episode <= eps.length) match = eps[episode - 1];
+        if (match != null) {
+          final mc = '${match['cmd'] ?? ''}';
+          if (mc.isNotEmpty && mc != 'null') {
+            final (link, e) = await _create(mc, null, forDownload);
+            if (link != null) return link;
+            if (e.isNotEmpty) err = e;
+          }
+          final (link, e) = await _playFiles(await _list(movieId, seasonId: seasonId, episodeId: '${match['id']}'), forDownload);
+          if (link != null) {
+            if (err == 'nothing_to_play') _filesOnly = true;
+            return link;
+          }
+          // some providers name the episode itself as the file
+          final (link2, e2) = await _create('/media/file_${match['id']}.mpg', null, forDownload);
+          if (link2 != null) return link2;
+          err = e.isNotEmpty ? e : (e2.isNotEmpty ? e2 : err);
+        }
+      } else {
+        final (link, e) = await _playFiles(await _list(movieId), forDownload);
+        if (link != null) {
+          if (err == 'nothing_to_play') _filesOnly = true;
+          return link;
+        }
+        if (e.isNotEmpty) err = e;
+      }
+    }
+    // 3. Some titles already carry a direct address.
+    final c = _cleanCmd(cmd);
+    if (c.contains('://') && !c.contains('/media/')) return c;
+    if (err == 'nothing_to_play') {
+      throw PortalException("This video isn't available right now (the provider has no file for this title).");
+    }
+    throw PortalException("This video isn't available right now.${err.isNotEmpty ? ' ($err)' : ''}");
+  }
+
+  // ---------------------------------------------------------------- Xtream
+
+  Future<dynamic> _xt(String? action, [Map<String, String> extra = const {}]) async {
+    final q = {'username': Storage.xtUser, 'password': Storage.xtPass, if (action != null) 'action': action, ...extra};
+    final uri = Uri.parse('$_xtBase/player_api.php').replace(queryParameters: q);
+    http.Response? res;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        res = await _client.get(uri, headers: const {'User-Agent': _xtUa}).timeout(const Duration(seconds: 40));
+      } catch (_) {
+        throw PortalException("Your provider didn't answer. Try again in a moment.");
+      }
+      if (res!.statusCode != 429 || attempt == 3) break;
+      await Future.delayed(Duration(seconds: 2 << attempt));
+    }
+    final r = res!;
+    if (r.statusCode == 401 || r.statusCode == 403) throw PortalException("Your provider didn't accept that username and password.");
+    if (r.statusCode == 429) throw PortalException('Your provider is busy. Wait a few seconds and try again.');
+    if (r.statusCode != 200) throw PortalException('Provider error (${r.statusCode})');
+    try {
+      return jsonDecode(r.body);
+    } catch (_) {
+      final b = r.body;
+      final i = [b.indexOf('{'), b.indexOf('[')].where((x) => x >= 0).fold<int>(-1, (a, x) => a < 0 || x < a ? x : a);
+      final j = b.lastIndexOf(RegExp(r'[}\]]'));
+      if (i >= 0 && j > i) {
+        try {
+          return jsonDecode(b.substring(i, j + 1));
+        } catch (_) {}
+      }
+      throw PortalException('Provider sent an unexpected reply');
+    }
+  }
+
+  Future<dynamic> _xtOnce(String key, Future<dynamic> Function() f) {
+    final hit = _xtCache[key];
+    if (hit != null) return hit;
+    final fut = f();
+    _xtCache[key] = fut;
+    fut.catchError((_) {
+      _xtCache.remove(key);
+      return null;
     });
-    if (js is Map && js['cmd'] != null && '${js['cmd']}'.isNotEmpty) return _cleanCmd('${js['cmd']}');
-    throw PortalException("This video isn't available right now.");
+    return fut;
+  }
+
+  Future<void> _xtLogin() async {
+    var u = Storage.xtUrl.trim();
+    if (!u.startsWith('http')) u = 'http://$u';
+    final p = Uri.parse(u);
+    _xtBase = '${p.scheme}://${p.host}${p.hasPort ? ':${p.port}' : ''}';
+    final js = await _xt(null);
+    final ui = js is Map ? js['user_info'] : null;
+    if (ui is! Map || '${ui['auth'] ?? 1}' == '0') throw PortalException("Your provider didn't accept that username and password.");
+    final st = '${ui['status'] ?? 'Active'}';
+    if (st.toLowerCase() != 'active' && st.isNotEmpty) throw PortalException('Your provider says this account is ${st.toLowerCase()}.');
+    final f = ui['allowed_output_formats'];
+    final fmts = f is List ? f.map((e) => '$e').toList() : <String>[];
+    _xtFmt = fmts.isEmpty || fmts.contains('ts') ? 'ts' : fmts.first;
+  }
+
+  String get _xtAuth => '${Uri.encodeComponent(Storage.xtUser)}/${Uri.encodeComponent(Storage.xtPass)}';
+
+  List<Genre> _xtCats(dynamic js) => [
+        if (js is List)
+          for (final c in js)
+            if (c is Map) Genre('${c['category_id']}', '${c['category_name'] ?? ''}')
+      ];
+
+  Future<List<Genre>> _xtLiveGenres() async => _xtCats(await _xtOnce('lcats', () => _xt('get_live_categories')));
+
+  Future<List<Channel>> _xtChannels() async {
+    final js = await _xtOnce('live', () => _xt('get_live_streams'));
+    final out = <Channel>[];
+    if (js is List) {
+      var i = 0;
+      for (final c in js) {
+        i++;
+        if (c is! Map) continue;
+        final id = '${c['stream_id']}';
+        out.add(Channel(
+          id: id,
+          name: '${c['name'] ?? ''}',
+          number: int.tryParse('${c['num']}') ?? i,
+          cmd: '$_xtBase/live/$_xtAuth/$id.$_xtFmt',
+          genreId: '${c['category_id'] ?? ''}',
+          logo: '${c['stream_icon'] ?? ''}',
+          direct: true,
+        ));
+      }
+    }
+    return out;
+  }
+
+  Future<List<EpgItem>> _xtEpg(Channel ch) async {
+    try {
+      final js = await _xt('get_short_epg', {'stream_id': ch.id, 'limit': '4'});
+      final l = js is Map ? js['epg_listings'] : null;
+      final out = <EpgItem>[];
+      if (l is List) {
+        for (final e in l) {
+          if (e is! Map) continue;
+          var t = '${e['title'] ?? ''}';
+          try {
+            t = utf8.decode(base64.decode(t));
+          } catch (_) {}
+          out.add(EpgItem(t, _ts(e['start_timestamp']), _ts(e['stop_timestamp'])));
+        }
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<VodItem>> _xtItems(bool series, String cat) async {
+    final key = '${series ? 's' : 'v'}|$cat';
+    final js = await _xtOnce(key, () => _xt(series ? 'get_series' : 'get_vod_streams', cat == '*' || cat.isEmpty ? const {} : {'category_id': cat}));
+    final out = <VodItem>[];
+    if (js is List) {
+      for (final m in js) {
+        if (m is! Map) continue;
+        if (series) {
+          final y = '${m['releaseDate'] ?? m['year'] ?? ''}';
+          out.add(VodItem(id: '${m['series_id']}', name: '${m['name'] ?? ''}', cmd: '', poster: '${m['cover'] ?? ''}', year: y.length >= 4 ? y.substring(0, 4) : y, description: '${m['plot'] ?? ''}', isSeries: true));
+        } else {
+          final id = '${m['stream_id']}';
+          final ext = '${m['container_extension'] ?? 'mp4'}';
+          out.add(VodItem(id: id, name: '${m['name'] ?? ''}', cmd: '$_xtBase/movie/$_xtAuth/$id.$ext', poster: '${m['stream_icon'] ?? ''}', year: '${m['year'] ?? ''}', direct: true, added: int.tryParse('${m['added']}') ?? 0));
+        }
+      }
+    }
+    return out;
+  }
+
+  Future<Map<String, List<Map>>> _xtShow(String id) async {
+    final js = await _xtOnce('show|$id', () => _xt('get_series_info', {'series_id': id}));
+    var eps = js is Map ? js['episodes'] : null;
+    final out = <String, List<Map>>{};
+    if (eps is List) {
+      for (var i = 0; i < eps.length; i++) {
+        final l = eps[i];
+        if (l is List) out['${i + 1}'] = l.whereType<Map>().toList();
+      }
+    } else if (eps is Map) {
+      eps.forEach((k, v) {
+        if (v is List) out['$k'] = v.whereType<Map>().toList();
+      });
+    }
+    return out;
+  }
+
+  static List<int> _xtNums(List<Map> l) {
+    final nums = <int>[];
+    for (var i = 0; i < l.length; i++) {
+      var n = int.tryParse('${l[i]['episode_num']}') ?? i + 1;
+      if (nums.contains(n)) n = nums.reduce((a, b) => a > b ? a : b) + 1;
+      nums.add(n);
+    }
+    return nums;
+  }
+
+  Future<List<Season>> _xtSeasons(VodItem show) async {
+    final m = await _xtShow(show.id);
+    final keys = m.keys.toList()..sort((a, b) => (int.tryParse(a) ?? 999).compareTo(int.tryParse(b) ?? 999));
+    return [for (final k in keys) _xtSeason(k, m[k]!)];
+  }
+
+  static Season _xtSeason(String k, List<Map> l) {
+    final nums = _xtNums(l);
+    final pairs = [for (var i = 0; i < l.length; i++) MapEntry(nums[i], l[i])]..sort((a, b) => a.key.compareTo(b.key));
+    return Season(k, 'Season $k', '', pairs.isEmpty ? const [1] : [for (final p in pairs) p.key],
+        titles: {for (final p in pairs) '${p.key}': '${p.value['title'] ?? ''}'});
+  }
+
+  Future<String> _xtEpisodeUrl(String showId, String season, int ep) async {
+    final m = await _xtShow(showId);
+    final l = m[season] ?? const <Map>[];
+    final nums = _xtNums(l);
+    Map? pick;
+    for (var i = 0; i < l.length; i++) {
+      if (nums[i] == ep) {
+        pick = l[i];
+        break;
+      }
+    }
+    if (pick == null && ep > 0 && ep <= l.length) pick = l[ep - 1];
+    if (pick == null) throw PortalException("Couldn't find that episode.");
+    return '$_xtBase/series/$_xtAuth/${pick['id']}.${pick['container_extension'] ?? 'mp4'}';
   }
 
   // ------------------------------------------------------------------- M3U

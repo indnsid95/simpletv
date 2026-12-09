@@ -2,576 +2,1405 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SimpleTV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Condensed:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1/dist/mpegts.min.js"></script>
 <style>
-:root{--bg:#0E1116;--s1:#171B22;--s2:#1F242D;--bd:#2A303B;--tx:#F2F4F7;--mu:#9AA4B2;--ac:#2F6FEB;--live:#D7263D;--ok:#3DD68C;--err:#FF8A8A}
+:root{--deep:#061C40;--bg:#0B2D63;--glow:#1E5AA8;--row1:#3368B8;--row2:#1C478C;--rowb:#4F80C8;--mu:#B4C7E3;--sel:#0B2A5B;--acl:#8FB6EE;--live:#D7263D;--gold:#F2C94C}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--deep);color:#fff;font-family:Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .hidden{display:none!important}
-.muted{color:var(--mu)}
-h1{margin:0;font-size:26px;font-weight:700}
-.btn{height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--bd);background:var(--s2);font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-.btn.primary{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
-.btn.big{height:56px;font-size:18px;width:100%}
-.btn:disabled{opacity:.6;cursor:default}
-.icon-btn{width:44px;height:44px;border-radius:10px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--mu)}
-.icon-btn:hover{background:var(--s2);color:var(--tx)}
-.field{width:100%;height:50px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);padding:0 14px;font-size:16px;outline:none}
-.field:focus{border-color:var(--ac)}
-.card{background:var(--s1);border-radius:16px;padding:20px}
-.label{font-size:13px;font-weight:600;color:var(--mu);letter-spacing:.05em;text-transform:uppercase}
+.mu{color:var(--mu)}
 svg{flex:none}
-/* setup */
-#setup{min-height:100%;display:flex;justify-content:center;padding:40px 20px}
-#setup .wrap{width:100%;max-width:480px;display:flex;flex-direction:column;gap:18px}
-.logo{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:700}
-.logo i{width:44px;height:44px;border-radius:12px;background:var(--ac);display:flex;align-items:center;justify-content:center}
-.mac{font-size:26px;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;margin:10px 0 8px;user-select:all}
-.row{display:flex;gap:10px}
-.row>*{flex:1}
-.err{color:var(--err);white-space:pre-line;line-height:1.4}
-/* shell */
-#app{height:100%;display:flex}
-nav{width:200px;flex:none;padding:20px 12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--s2)}
-nav .logo{padding:0 8px 20px}
-nav button{height:48px;border:none;background:none;border-radius:12px;text-align:left;padding:0 14px;display:flex;align-items:center;gap:12px;color:var(--mu);font-weight:500}
-nav button.on{background:var(--s2);color:#fff;font-weight:700}
-main{flex:1;min-width:0;overflow:auto;padding:20px 20px 40px}
-.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
-.search{position:relative;margin-bottom:12px}
-.search input{padding-left:42px;background:var(--s1);border-color:transparent}
-.search svg{position:absolute;left:14px;top:16px}
-.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
-.chip{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--bd);background:var(--s1);white-space:nowrap;color:#C9D1DC;font-size:14px;font-weight:500}
-.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
-.list{display:flex;flex-direction:column;gap:2px}
-.ch{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;border:none;background:none;text-align:left;width:100%}
-.ch:hover,.ch:focus-visible{background:var(--s1)}
-.ch .num{width:36px;text-align:right;font-size:13px;color:var(--mu);font-variant-numeric:tabular-nums}
-.ch .lg{width:48px;height:48px;border-radius:10px;background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#C9D1DC;overflow:hidden}
-.ch .lg img{width:100%;height:100%;object-fit:contain}
-.ch .nm{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
-.poster{border:none;background:none;text-align:left;padding:4px;border-radius:12px;display:flex;flex-direction:column;gap:6px}
-.poster:hover,.poster:focus-visible{background:var(--s1)}
-.poster .pi{aspect-ratio:2/3;border-radius:10px;background:var(--s2);overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;color:#C9D1DC;font-size:13px}
-.poster .pi img{width:100%;height:100%;object-fit:cover}
-.poster .pt{font-weight:600;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.item{display:flex;align-items:center;gap:12px;background:var(--s1);border-radius:12px;padding:10px 12px;margin:6px 0}
-.item .grow{flex:1;min-width:0}
-.bar{height:4px;border-radius:2px;background:var(--s2);overflow:hidden;margin-top:6px}
-.bar i{display:block;height:100%;background:var(--ac)}
-.center{padding:60px 20px;text-align:center;color:var(--mu);line-height:1.5}
-.spin{width:28px;height:28px;border:3px solid var(--s2);border-top-color:var(--ac);border-radius:50%;animation:sp 0.8s linear infinite;margin:40px auto}
+/* stage: TV canvas, scaled to the window */
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 30%,var(--glow) 0%,var(--bg) 45%,var(--deep) 100%)}
+body.phone #stage{position:fixed;inset:0;width:100%!important;height:100%!important;transform:none!important;left:0!important;top:0!important}
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+/* glossy rows */
+.gl{height:40px;margin:3px 0;border-radius:4px;background:linear-gradient(var(--row1),var(--row2));border:1px solid var(--rowb);display:flex;align-items:center;font-size:17px;font-weight:500;letter-spacing:.3px;overflow:hidden;cursor:pointer;width:100%;text-align:left;padding:0}
+.gl:hover{filter:brightness(1.12)}
+.gl.on{background:linear-gradient(#fff,#D7DEE8);border-color:#fff;color:var(--sel);font-weight:700}
+.gl .n{width:58px;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(4,18,48,.33);font-weight:700;color:#fff;flex:none}
+.gl.on .n{background:#1F59B0}
+.gl .t{flex:1;min-width:0;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gl .s{font-size:13px;color:var(--mu);display:block;font-weight:400}
+.gl.on .s{color:#3B5683}
+.gl .lg{width:30px;height:30px;margin-left:8px;border-radius:4px;object-fit:contain;background:#1C478C;flex:none}
+.gl .po{width:32px;height:44px;margin-left:6px;border-radius:3px;object-fit:cover;background:#1C478C;flex:none}
+.gl .star{color:#FFC53D;margin-right:10px}
+.gl.big{height:52px}
+.panel{background:rgba(4,18,45,.55);border:1px solid rgba(62,109,176,.35);border-radius:10px;padding:18px}
+.box{background:rgba(120,160,215,.28);border:1px solid rgba(170,200,240,.35);border-radius:16px}
+.btn{height:46px;padding:0 18px;border-radius:6px;border:1px solid var(--acl);background:linear-gradient(#4D8BE0,#1F59B0);font-weight:700;letter-spacing:.5px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-transform:uppercase}
+.btn.ghost{background:transparent}
+.btn:disabled{opacity:.6}
+.pb{flex:1;height:46px;border-radius:12px;border:1.5px solid rgba(143,182,238,.6);background:linear-gradient(#15508F,#0C3A70);display:flex;align-items:center;justify-content:center;gap:8px;font-size:18px}
+.field{width:100%;height:48px;border-radius:8px;border:1px solid #3E6DB0;background:var(--deep);padding:0 14px;font-size:17px;outline:none}
+.field:focus{border-color:#fff}
+.spin{width:30px;height:30px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;margin:30px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
-/* sheet */
-#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
-#sheet .card{width:100%;max-width:460px;display:flex;flex-direction:column;gap:12px}
-/* player */
-#player{position:fixed;inset:0;background:#000;z-index:30}
+.center{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mu);line-height:1.5;padding:20px;flex:1}
+.err{color:#FF9A9A}
+.logo{width:40px;height:40px;border-radius:10px;background:linear-gradient(#4D8BE0,#1F59B0);border:1px solid var(--acl);display:flex;align-items:center;justify-content:center;flex:none}
+.label{font-size:12px;font-weight:700;letter-spacing:1.5px;color:var(--acl)}
+/* page scaffold */
+.hdr{display:flex;align-items:center;gap:12px;padding:10px 28px 6px 16px;flex:none}
+.hdr .back{width:44px;height:44px;border:none;background:none;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.hdr .back:hover{background:rgba(255,255,255,.1)}
+.crumb{flex:1;min-width:0;font-family:"Roboto Condensed",Roboto,sans-serif;font-size:23px;font-weight:700;letter-spacing:.8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb span{color:var(--mu);font-weight:500}
+.clock{font-size:20px;font-weight:700;color:#D6E2F5;letter-spacing:1px}
+.body{flex:1;min-height:0;display:flex}
+.keys{display:flex;gap:12px;padding:6px 24px 14px;flex:none}
+.key{flex:1;height:42px;border-radius:6px;border:none;background:linear-gradient(#F3F5F8,#C9D1DC);color:var(--sel);font-weight:700;font-size:16px;letter-spacing:.5px;display:flex;align-items:center;gap:10px;padding:0 14px}
+.key i{width:14px;height:14px;border-radius:50%;display:inline-block}
+.key:disabled{opacity:.55}
+.side{width:28px;height:280px;align-self:center;background:rgba(120,160,215,.25);border:none;display:flex;align-items:center;justify-content:center;flex:none}
+.side span{writing-mode:vertical-rl;font-size:13px;font-weight:700;letter-spacing:4px;color:#C9D8EE}
+.side.l{border-radius:0 8px 8px 0}.side.l span{transform:rotate(180deg)}
+.side.r{border-radius:8px 0 0 8px}
+.list{overflow-y:auto;overflow-x:hidden;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:#4F80C8 transparent}
+.foot{font-size:13px;color:var(--mu);font-weight:600;letter-spacing:1px;padding:4px}
+.vbox{position:relative;aspect-ratio:16/9;background:#000;border:2px solid var(--acl);border-radius:6px;overflow:hidden;cursor:pointer}
+.vbox video{width:100%;height:100%;display:block;background:#000}
+.vbox .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;pointer-events:none}
+.badge{position:absolute;left:10px;top:10px;background:var(--live);font-size:12px;font-weight:700;padding:3px 8px;border-radius:4px;letter-spacing:1px}
+.epg div{display:flex;gap:16px;padding:4px 0;font-size:18px;color:#C9D8EE}
+.epg div b{color:#fff}
+.epg .tm{width:64px;flex:none}
+.epgbox{border-radius:12px;border:1.5px solid rgba(143,182,238,.6);background:#0C3A70;padding:8px 12px;font-size:16px;line-height:1.6}
+.epgbox div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#C9D8EE}
+/* home */
+.tile{border:none;padding:0;background:none;display:flex;flex-direction:column;align-items:center;gap:10px;opacity:.85}
+.tile .pic{width:270px;height:124px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+.tile .lb{font-family:"Roboto Condensed",Roboto,sans-serif;font-size:27px;font-weight:500;color:#C9D8EE;letter-spacing:.5px}
+.tile.big{opacity:1;padding:14px 14px 8px;border-radius:14px;background:rgba(120,160,215,.3);border:1px solid rgba(170,200,240,.4)}
+.tile.big .pic{width:300px;height:150px;box-shadow:0 0 0 3px #fff}
+.tile.big .lb{font-size:33px;font-weight:700;color:#fff}
+.arrow{border:none;background:none;width:60px;height:80px;display:flex;align-items:center;justify-content:center}
+.datebar{position:absolute;right:0;top:26px;height:40px;padding:0 40px 0 34px;display:flex;align-items:center;background:linear-gradient(90deg,#0A2348,#0F2F5E);border-top:1px solid #3E6DB0;border-bottom:1px solid #3E6DB0;clip-path:polygon(18px 0,100% 0,100% 100%,0 100%);font-size:19px;font-weight:700;letter-spacing:1px;color:#D6E2F5;font-family:"Roboto Condensed",Roboto,sans-serif}
+/* modal */
+#modal{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20}
+#modal .dlg{width:460px;max-width:92%;max-height:82%;display:flex;flex-direction:column;background:#123F80;border:1px solid #AAC8F0;border-radius:14px;padding:16px}
+#modal h3{margin:0 0 10px;font-size:18px;letter-spacing:1px}
+/* player (whole window, not scaled) */
+#player{position:fixed;inset:0;background:#000;z-index:50}
 #player video{width:100%;height:100%;background:#000}
-#ptop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:12px 16px 30px;background:linear-gradient(#000c,#0000);transition:opacity .25s}
-#ptop .t{flex:1;font-size:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.livebadge{background:var(--live);font-size:12px;font-weight:700;letter-spacing:.06em;padding:3px 8px;border-radius:6px}
-#pbot{position:absolute;left:0;right:0;bottom:0;padding:30px 20px 18px;background:linear-gradient(#0000,#000c);transition:opacity .25s}
-#pbot .row button{height:52px;border-radius:14px;border:none;background:#ffffff24;color:#fff;font-weight:600}
-#pmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:420px;text-align:center}
+#ptop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:12px 18px 34px;background:linear-gradient(#000c,#0000);transition:opacity .25s}
+#ptop .t{flex:1;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pbot{position:absolute;left:0;right:0;bottom:0;padding:34px 22px 18px;background:linear-gradient(#0000,#000c);transition:opacity .25s}
+#pbot .row{display:flex;gap:10px;margin-top:12px}
+#pbot .row button{flex:1;height:52px;border-radius:12px;border:none;background:#ffffff24;color:#fff;font-weight:700;font-size:16px}
+#pmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:460px;width:90%;text-align:center}
 .fade{opacity:0;pointer-events:none}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2A303B;padding:12px 18px;border-radius:12px;z-index:40;max-width:90%}
-@media (max-width:820px){
-  #app{flex-direction:column-reverse}
-  nav{width:auto;flex-direction:row;justify-content:space-around;border-right:none;border-top:1px solid var(--s2);padding:6px 4px 10px;background:#12161C}
-  nav .logo{display:none}
-  nav button{flex-direction:column;gap:2px;height:56px;padding:0 6px;font-size:12px;flex:1;justify-content:center;background:none!important}
-  nav button.on{color:#fff}
-}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#E6ECF4;color:var(--sel);font-weight:600;padding:12px 18px;border-radius:10px;z-index:60;max-width:90%}
+/* phone */
+body.phone .hdr{padding:8px 12px 4px 4px}
+body.phone .crumb{font-size:17px}
+body.phone .clock,body.phone .hdr .logo{display:none}
+body.phone .keys{gap:6px;padding:6px 8px 10px}
+body.phone .key{font-size:12px;padding:0 6px;justify-content:center;gap:5px}
 </style>
 </head>
 <body>
+<div id="stage">
+  <section id="v-setup" class="view hidden"></section>
+  <section id="v-home" class="view hidden"></section>
+  <section id="v-page" class="view hidden"></section>
+  <div id="modal" class="hidden"></div>
+</div>
 
-<!-- SETUP -->
-<section id="setup" class="hidden">
-  <div class="wrap">
-    <div class="logo"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></i>SimpleTV</div>
-    <div>
-      <h1 style="font-size:28px">Let's get you watching</h1>
-      <p class="muted" style="margin:8px 0 0;font-size:16px">Two quick steps. You only do this once.</p>
-    </div>
-    <div class="card">
-      <div class="label">Step 1 · Your device ID</div>
-      <div class="mac" id="macText">—</div>
-      <p class="muted" style="margin:0 0 12px;line-height:1.4">Send this to your IPTV provider so they can turn on your account.</p>
-      <div class="row">
-        <button class="btn" id="copyMac">Copy</button>
-        <button class="btn" id="editMac">Change</button>
-      </div>
-    </div>
-    <div class="card">
-      <label class="label" for="portalIn">Step 2 · Provider link</label>
-      <input class="field" id="portalIn" type="url" placeholder="http://your-provider.com/c/" style="margin:10px 0 8px" autocomplete="off">
-      <div class="muted">Paste the link your provider gave you.</div>
-    </div>
-    <div class="err" id="setupErr"></div>
-    <button class="btn primary big" id="startBtn">Start watching</button>
-  </div>
-</section>
-
-<!-- APP -->
-<section id="app" class="hidden">
-  <nav id="nav"></nav>
-  <main id="main"></main>
-</section>
-
-<div id="sheet" class="hidden"></div>
-
-<!-- PLAYER -->
 <section id="player" class="hidden">
-  <video id="video" playsinline></video>
+  <div id="pslot" style="width:100%;height:100%"><video id="pvideo" playsinline></video></div>
   <div id="ptop">
-    <button class="icon-btn" id="pback" aria-label="Back" style="color:#fff"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="hdr back" id="pback" aria-label="Back" style="border:none;background:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
     <div class="t" id="ptitle"></div>
-    <span class="livebadge" id="plive">LIVE</span>
+    <span class="badge" id="plive" style="position:static">LIVE</span>
+    <button class="btn ghost hidden" id="pq" style="height:40px">Quality: Auto</button>
+    <button class="btn ghost hidden" id="pvlc" style="height:40px">Play in VLC</button>
   </div>
   <div id="pmsg"></div>
   <div id="pbot">
-    <div id="pepg" style="margin-bottom:14px"></div>
-    <div class="row">
-      <button id="pprev">Previous</button>
-      <button id="preload">Reload</button>
-      <button id="pnext">Next</button>
-    </div>
+    <div id="pepg"></div>
+    <div class="row"><button id="pprev">◄ PREVIOUS</button><button id="preload">RELOAD</button><button id="pnext">NEXT ►</button></div>
   </div>
 </section>
-
 <div id="toast" class="hidden"></div>
 
 <script>
+// ===================================================================== utils
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ICON = {
-  live: '<path d="M2 7h20v12H2z"/><path d="M7 3l5 4 5-4"/>',
-  movie: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5M16 4v5"/>',
-  tv: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const two = (n) => String(n).padStart(2, '0');
+const hhmm = (t) => { if (!t) return ''; const d = new Date(t * 1000); return two(d.getHours()) + ':' + two(d.getMinutes()); };
+const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+const nowTime = () => { const d = new Date(); return two(d.getHours()) + ':' + two(d.getMinutes()); };
+const nowDate = () => { const d = new Date(); return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+const I = {
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  tv: '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M7 2l5 4 5-4"/>',
+  movie: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.5" r="1.6"/><circle cx="12" cy="16.5" r="1.6"/><circle cx="7.5" cy="12" r="1.6"/><circle cx="16.5" cy="12" r="1.6"/>',
+  shows: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M10 8l4 2-4 2z"/>',
   dl: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
-  set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  set: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  sort: '<path d="M4 6h16M4 12h10M4 18h5"/>',
   star: '<path d="M12 3l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 16.7 6.7 19.5l1.1-6L3.4 9.3l6-.8z"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  check: '<path d="M20 6L9 17l-5-5"/>',
-  play: '<path d="M7 4l13 8-13 8z"/>',
+  play: '<path d="M7 4l13 8-13 8z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', check: '<path d="M20 6L9 17l-5-5"/>', logo: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>',
 };
-const svg = (k, size = 20, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${ICON[k]}</svg>`;
+// (extra attributes come first so they win, e.g. a filled star)
+const svg = (k, s = 22, extra = '') => `<svg ${extra} width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+const logo = (s = 40) => `<div class="logo" style="width:${s}px;height:${s}px">${svg('logo', s * 0.5, 'style="color:#fff"')}</div>`;
 
 async function api(path, body) {
   const opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
   const r = await fetch(path, opt);
   let d = {};
   try { d = await r.json(); } catch (e) {}
-  if (!r.ok || (d && d.error)) throw new Error(d.error || ('Error ' + r.status));
+  if (!r.ok || (d && d.error)) throw new Error((d && d.error) || ('Error ' + r.status));
   return d;
 }
 let toastT;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3200); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3000); }
 const store = {
-  get favs() { try { return new Set(JSON.parse(localStorage.getItem('favs') || '[]')); } catch (e) { return new Set(); } },
-  set favs(s) { try { localStorage.setItem('favs', JSON.stringify([...s])); } catch (e) {} },
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
+const favs = () => store.get('favChannels', []);
+const isFav = (id) => favs().some((c) => c.id === id);
+function toggleFav(ch) { let f = favs(); const had = f.some((c) => c.id === ch.id); f = had ? f.filter((c) => c.id !== ch.id) : [...f, ch]; store.set('favChannels', f); return !had; }
 
-let STATE = {};
-// ---------------------------------------------------------------- setup
-async function showSetup() {
-  $('app').classList.add('hidden'); $('setup').classList.remove('hidden');
-  $('macText').textContent = STATE.mac; $('portalIn').value = STATE.portal || '';
-  $('portalIn').focus();
+// ===================================================== scale the TV canvas
+const phone = () => window.innerHeight > window.innerWidth;
+function fit() {
+  const st = $('stage');
+  document.body.classList.toggle('phone', phone());
+  if (phone()) return;
+  const H = 720, W = Math.max(1100, 720 * innerWidth / innerHeight);
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  st.style.width = W + 'px'; st.style.height = H + 'px';
+  st.style.transform = `scale(${s})`;
+  st.style.left = ((innerWidth - W * s) / 2) + 'px'; st.style.top = ((innerHeight - H * s) / 2) + 'px';
 }
-$('copyMac').onclick = () => { navigator.clipboard?.writeText(STATE.mac); toast('Device ID copied'); };
-$('editMac').onclick = async () => {
-  const v = prompt('Only change this if your provider already has a different ID for you.\n\nType the ID (like 00:1A:79:12:34:56), or leave empty for a new random one:', STATE.mac);
-  if (v === null) return;
-  try {
-    const d = v.trim() ? await api('/api/setup', { mac: v.trim() }) : await api('/api/new_mac', {});
-    STATE.mac = d.mac; $('macText').textContent = d.mac;
-  } catch (e) { toast(e.message); }
-};
-$('startBtn').onclick = async () => {
-  const link = $('portalIn').value.trim();
-  if (!link) { $('setupErr').textContent = 'Paste the link your provider gave you.'; return; }
-  $('startBtn').disabled = true; $('startBtn').textContent = 'Connecting…'; $('setupErr').textContent = '';
-  try { await api('/api/setup', { portal: link }); STATE.portal = link; showApp(); }
-  catch (e) { $('setupErr').textContent = e.message; }
-  $('startBtn').disabled = false; $('startBtn').textContent = 'Start watching';
-};
-$('portalIn').onkeydown = (e) => { if (e.key === 'Enter') $('startBtn').click(); };
+let lastPhone = null;
+addEventListener('resize', () => { fit(); if (lastPhone !== phone()) { lastPhone = phone(); rerender(); } });
+setInterval(() => document.querySelectorAll('[data-clock]').forEach((e) => e.textContent = e.dataset.clock === 'date' ? nowDate() : nowTime()), 15000);
 
-// ------------------------------------------------------------------ shell
-const TABS = [['live', 'Live TV', 'live'], ['movies', 'Movies', 'movie'], ['shows', 'TV Shows', 'tv'], ['downloads', 'Downloads', 'dl'], ['settings', 'Settings', 'set']];
-let tab = 'live';
-function showApp() {
-  $('setup').classList.add('hidden'); $('app').classList.remove('hidden');
-  $('nav').innerHTML = `<div class="logo"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg></i>SimpleTV</div>` +
-    TABS.map(([id, label, ic]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${svg(ic)}<span>${label}</span></button>`).join('');
-  $('nav').querySelectorAll('button').forEach((b) => b.onclick = () => go(b.dataset.tab));
-  go(tab);
+// ================================================================== views
+let STATE = {}, VIEW = null;
+function show(view) {
+  VIEW = view;
+  for (const v of ['v-setup', 'v-home', 'v-page']) $(v).classList.toggle('hidden', v !== view);
 }
-function go(t) {
-  tab = t;
-  $('nav').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-  clearInterval(dlTimer);
-  ({ live: pageLive, movies: () => pageVod(false), shows: () => pageVod(true), downloads: pageDownloads, settings: pageSettings })[t]();
-}
-const loading = () => { $('main').innerHTML = '<div class="spin"></div>'; };
-function errorView(msg, retry) {
-  $('main').innerHTML = `<div class="center"><div class="err" style="margin-bottom:16px">${esc(msg)}</div><button class="btn primary" id="retryBtn">Try again</button></div>`;
-  $('retryBtn').onclick = retry;
-}
-function chips(items, sel, onPick) {
-  const el = document.createElement('div'); el.className = 'chips';
-  el.innerHTML = items.map(([id, l]) => `<button class="chip ${id === sel ? 'on' : ''}" data-id="${esc(id)}">${esc(l)}</button>`).join('');
-  el.querySelectorAll('button').forEach((b) => b.onclick = () => onPick(b.dataset.id));
-  return el;
+function rerender() {
+  if (!VIEW) return;
+  if (VIEW === 'v-home') renderHome();
+  else if (VIEW === 'v-page' && PAGE && PAGE.render) PAGE.render();
 }
 
-// ------------------------------------------------------------------ live
-let LIVE = null, liveCat = 'all', liveSearch = '';
-async function pageLive() {
-  if (!LIVE) {
-    loading();
-    try { LIVE = await api('/api/live'); } catch (e) { return errorView(e.message, pageLive); }
+// ------------------------------------------------------------------ setup
+let SETUP_KIND = null;
+function showSetup() {
+  stopLive();
+  show('v-setup');
+  const kind = SETUP_KIND || STATE.kind || 'mac';
+  const tab = (k, label, sub) => `<button class="gl ${kind === k ? 'on' : ''}" data-kind="${k}" style="flex:1;height:auto;padding:10px 12px;flex-direction:column;align-items:flex-start;gap:2px"><span class="t" style="font-size:16px">${label}</span><span style="font-size:12.5px;white-space:normal;text-align:left;opacity:.8">${sub}</span></button>`;
+  $('v-setup').innerHTML = `<div style="flex:1;overflow:auto;display:flex;justify-content:center;padding:36px 20px">
+    <div style="width:100%;max-width:500px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;align-items:center;gap:12px">${logo(44)}<div style="font-size:24px;font-weight:700">SimpleTV</div></div>
+      <div><div style="font-size:28px;font-weight:700">Let's get you watching</div><div class="mu" style="margin-top:6px;font-size:16px">How did your provider set you up?</div></div>
+      <div style="display:flex;gap:10px">${tab('mac', 'Device ID + link', 'Like a MAG box: a portal link for your ID')}${tab('xtream', 'Username + password', 'A server link with a login (like in Kodi)')}</div>
+      ${kind === 'mac' ? `
+      <div class="panel" style="text-align:center"><div class="label">STEP 1 · YOUR DEVICE ID</div>
+        <div id="macText" style="font-size:26px;font-weight:700;color:var(--gold);margin:10px 0 6px;user-select:all">${esc(STATE.mac)}</div>
+        <div class="mu" style="margin-bottom:12px">Give this ID to your IPTV provider so they can turn on your account.</div>
+        <div style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" id="copyMac">Copy</button><button class="btn ghost" style="flex:1" id="editMac">Change</button></div></div>
+      <div class="panel"><label class="label" for="portalIn">STEP 2 · PROVIDER LINK</label>
+        <input class="field" id="portalIn" type="url" placeholder="http://your-provider.com/c/" style="margin:10px 0 8px" autocomplete="off" value="${esc(STATE.portal || '')}">
+        <div class="mu">Paste the link your provider gave you.</div></div>` : `
+      <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+        <label class="label" for="xtUrl">SERVER LINK</label>
+        <input class="field" id="xtUrl" type="url" placeholder="http://server.com:8080" autocomplete="off" value="${esc(STATE.xt_url || '')}">
+        <label class="label" for="xtUser">USERNAME</label>
+        <input class="field" id="xtUser" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(STATE.xt_user || '')}">
+        <label class="label" for="xtPass">PASSWORD</label>
+        <input class="field" id="xtPass" type="password" autocomplete="off" placeholder="${STATE.xt_saved ? 'Saved (type to change)' : ''}">
+        <div class="mu">The same details you'd type into Kodi or TiviMate. They stay on this computer.</div></div>`}
+      <div class="err" id="setupErr" style="white-space:pre-line"></div>
+      <button class="btn" style="height:56px;font-size:18px" id="startBtn">Start watching</button>
+    </div></div>`;
+  $('v-setup').querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => { SETUP_KIND = b.dataset.kind; showSetup(); });
+  if (kind === 'mac') {
+    $('copyMac').onclick = () => { navigator.clipboard?.writeText(STATE.mac); toast('Device ID copied'); };
+    $('editMac').onclick = async () => {
+      const v = prompt('Only change this if your provider already has a different ID for you.\n\nType the ID (like 00:1A:79:12:34:56), or leave it empty for a new random one:', STATE.mac);
+      if (v === null) return;
+      try { const d = v.trim() ? await api('/api/setup', { mac: v.trim() }) : await api('/api/new_mac', {}); STATE.mac = d.mac; $('macText').textContent = d.mac; } catch (e) { toast(e.message); }
+    };
   }
-  const m = $('main');
-  m.innerHTML = `<div class="head"><h1>Live TV</h1><span class="muted">${LIVE.channels.length} channels</span></div>
-    <div class="search">${svg('search', 18, 'style="color:var(--mu)"')}<input class="field" id="lsearch" placeholder="Search channels" value="${esc(liveSearch)}"></div>
-    <div id="lchips"></div><div class="list" id="llist"></div>`;
-  const drawChips = () => { $('lchips').replaceChildren(chips([['all', 'All'], ['fav', 'Favorites'], ...LIVE.genres.map((g) => [g.id, g.title])], liveCat, (id) => { liveCat = id; drawChips(); drawList(); })); };
-  const drawList = () => {
-    const favs = store.favs;
-    let list = LIVE.channels;
-    if (liveCat === 'fav') list = list.filter((c) => favs.has(c.id));
-    else if (liveCat !== 'all') list = list.filter((c) => c.genre === liveCat);
-    if (liveSearch) { const s = liveSearch.toLowerCase(); list = list.filter((c) => c.name.toLowerCase().includes(s) || String(c.number) === s); }
-    const shown = list.slice(0, 500);
-    $('llist').innerHTML = shown.length ? shown.map((c, i) => `
-      <div style="display:flex;align-items:center">
-        <button class="ch" data-i="${i}"><span class="num">${c.number}</span>
-          <span class="lg">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" data-n="${esc(c.name.slice(0, 2).toUpperCase())}" onerror="this.parentNode.textContent=this.dataset.n">` : esc(c.name.slice(0, 2).toUpperCase())}</span>
-          <span class="nm">${esc(c.name)}</span></button>
-        <button class="icon-btn fav" data-id="${esc(c.id)}" aria-label="Favorite" style="${favs.has(c.id) ? 'color:#FFC53D' : ''}">${svg('star', 20, favs.has(c.id) ? 'fill="currentColor"' : '')}</button>
-      </div>`).join('') + (list.length > 500 ? `<div class="center">Showing 500 of ${list.length}. Search to find more.</div>` : '')
-      : `<div class="center">${liveCat === 'fav' ? 'No favorites yet. Tap the star next to a channel.' : 'No channels found.'}</div>`;
-    $('llist').querySelectorAll('.ch').forEach((b) => b.onclick = () => playLive(shown, +b.dataset.i));
-    $('llist').querySelectorAll('.fav').forEach((b) => b.onclick = () => { const f = store.favs; f.has(b.dataset.id) ? f.delete(b.dataset.id) : f.add(b.dataset.id); store.favs = f; drawList(); });
+  const go = async () => {
+    let body;
+    if (kind === 'mac') {
+      const link = $('portalIn').value.trim();
+      if (!link) { $('setupErr').textContent = 'Paste the link your provider gave you.'; return; }
+      body = { portal: link };
+    } else {
+      const url = $('xtUrl').value.trim(), user = $('xtUser').value.trim(), pass = $('xtPass').value;
+      if (!url || !user) { $('setupErr').textContent = 'Type the server link and your username.'; return; }
+      if (!pass && !(STATE.xt_saved && url === STATE.xt_url && user === STATE.xt_user)) { $('setupErr').textContent = 'Type your password.'; return; }
+      body = pass ? { xt_url: url, xt_user: user, xt_pass: pass } : { kind: 'xtream' };
+    }
+    $('startBtn').disabled = true; $('startBtn').textContent = 'Connecting…'; $('setupErr').textContent = '';
+    try { await api('/api/setup', body); Object.assign(STATE, await api('/api/state')); SETUP_KIND = null; FOLDERS = {}; showHome(); }
+    catch (e) { $('setupErr').textContent = e.message; }
+    if ($('startBtn')) { $('startBtn').disabled = false; $('startBtn').textContent = 'Start watching'; }
   };
-  $('lsearch').oninput = (e) => { liveSearch = e.target.value.trim(); drawList(); };
-  drawChips(); drawList();
+  $('startBtn').onclick = go;
+  $('v-setup').querySelectorAll('input').forEach((i) => i.onkeydown = (e) => { if (e.key === 'Enter') go(); e.stopPropagation(); });
+  const first = $('v-setup').querySelector('input'); if (first) first.focus();
 }
 
-// ----------------------------------------------------------- movies/shows
-const VOD = { false: { cat: null, cats: null, search: '' }, true: { cat: null, cats: null, search: '' } };
-async function pageVod(series) {
-  const st = VOD[series];
-  const label = series ? 'TV Shows' : 'Movies';
-  loading();
-  try { if (!st.cats) { st.cats = await api('/api/vod_cats?series=' + (series ? 1 : 0)); st.cat = st.cats.length ? st.cats[0].id : '*'; } }
-  catch (e) { return errorView(e.message, () => pageVod(series)); }
-  const m = $('main');
-  m.innerHTML = `<div class="head"><h1>${label}</h1></div>
-    <div class="search">${svg('search', 18, 'style="color:var(--mu)"')}<input class="field" id="vsearch" placeholder="Search ${label.toLowerCase()}" value="${esc(st.search)}"></div>
-    <div id="vchips"></div><div class="grid" id="vgrid"></div><div id="vmore"></div>`;
-  if (st.cats.length > 1) $('vchips').replaceChildren(chips(st.cats.map((c) => [c.id, c.title]), st.cat, (id) => { st.cat = id; pageVod(series); }));
-  let page = 0, pages = 1, busy = false;
-  const items = [];
-  const more = async () => {
-    if (busy || page >= pages) return;
-    busy = true; $('vmore').innerHTML = '<div class="spin"></div>';
-    try {
-      const r = await api(`/api/vod?series=${series ? 1 : 0}&cat=${encodeURIComponent(st.cat)}&page=${page + 1}&search=${encodeURIComponent(st.search)}`);
-      page++; pages = r.pages;
-      const start = items.length; items.push(...r.items);
-      $('vgrid').insertAdjacentHTML('beforeend', r.items.map((v, j) => `
-        <button class="poster" data-i="${start + j}"><div class="pi">${v.poster ? `<img src="${esc(v.poster)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(this.dataset.n))" data-n="${esc(v.name)}">` : esc(v.name)}</div>
-        <div class="pt">${esc(v.name)}</div>${v.year && v.year !== 'null' ? `<div class="muted" style="font-size:12px">${esc(v.year)}</div>` : ''}</button>`).join(''));
-      $('vgrid').querySelectorAll('.poster:not([data-b])').forEach((b) => { b.dataset.b = 1; b.onclick = () => { const v = items[+b.dataset.i]; (series || v.series) ? pageShow(v) : movieSheet(v); }; });
-      $('vmore').innerHTML = !items.length ? '<div class="center">Nothing here.</div>' : (page < pages ? '<div style="text-align:center;margin:20px"><button class="btn" id="moreBtn">Load more</button></div>' : '');
-      if ($('moreBtn')) $('moreBtn').onclick = more;
-    } catch (e) { $('vmore').innerHTML = `<div class="center err">${esc(e.message)}</div>`; }
-    busy = false;
-  };
-  let t; $('vsearch').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { st.search = e.target.value.trim(); pageVod(series); }, 500); };
-  more();
+// ------------------------------------------------------------------- home
+const TILES = [
+  { id: 'live', label: 'LIVE TV', icon: 'tv', bg: 'linear-gradient(135deg,#5FA8FF,#2463C9 55%,#0F2E6B)' },
+  { id: 'movies', label: 'MOVIES', icon: 'movie', bg: 'linear-gradient(135deg,#F7B733,#E2621B 55%,#8A1E0E)' },
+  { id: 'shows', label: 'TV SHOWS', icon: 'shows', bg: 'linear-gradient(135deg,#7FE0B0,#1E9C73 55%,#0B4A3A)' },
+  { id: 'downloads', label: 'DOWNLOADS', icon: 'dl', bg: 'linear-gradient(135deg,#C59BFF,#7B4DDB 55%,#34186E)' },
+  { id: 'settings', label: 'SETTINGS', icon: 'set', bg: 'linear-gradient(135deg,#B8C4D6,#5E6F8C 55%,#26324A)' },
+];
+let FOLDERS = {};           // section -> promise of [{id,title}] (every folder)
+const SECS = { live: 'LIVE TV', movies: 'MOVIES', shows: 'TV SHOWS' };
+const hiddenOf = (sec) => new Set(((STATE && STATE.hidden) || {})[sec] || []);
+async function visibleFolders(sec) { const all = await getFolders(sec); const h = hiddenOf(sec); return all.filter((f) => !h.has(String(f.id))); }
+const H = { tile: 0, folder: 0, folders: null };
+function getFolders(sec) {
+  if (!FOLDERS[sec]) {
+    FOLDERS[sec] = (async () => {
+      if (sec === 'live') return [{ id: 'fav', title: 'Favorites' }, { id: '*', title: 'All channels' }, ...(await api('/api/live_genres'))];
+      if (sec === 'movies') return await api('/api/vod_cats?series=0');
+      if (sec === 'shows') return await api('/api/vod_cats?series=1');
+      return [];
+    })().catch((e) => { delete FOLDERS[sec]; return []; });
+  }
+  return FOLDERS[sec];
 }
-
-function movieSheet(v) {
-  const s = $('sheet');
-  s.innerHTML = `<div class="card" role="dialog" aria-label="${esc(v.name)}">
-    <div style="font-size:22px;font-weight:700">${esc(v.name)}</div>
-    ${v.year && v.year !== 'null' ? `<div class="muted">${esc(v.year)}</div>` : ''}
-    ${v.description && v.description !== 'null' ? `<div style="color:#C9D1DC;line-height:1.4;max-height:9em;overflow:auto">${esc(v.description)}</div>` : ''}
-    <button class="btn primary big" id="mplay">${svg('play')} Play</button>
-    <button class="btn big" id="mdl">${svg('dl')} Download</button>
-    <button class="btn big" id="mclose" style="background:none">Close</button></div>`;
-  s.classList.remove('hidden');
-  const close = () => s.classList.add('hidden');
-  s.onclick = (e) => { if (e.target === s) close(); };
-  $('mclose').onclick = close;
-  $('mplay').onclick = () => { close(); playVod(v.name, `/api/vod_url?cmd=${encodeURIComponent(v.cmd)}&direct=${v.direct ? 1 : 0}`); };
-  $('mdl').onclick = async () => {
-    close();
-    try { const r = await api('/api/download', { id: 'movie:' + v.id, title: v.name, group: 'Movies', cmd: v.cmd, direct: v.direct }); toast(r.added ? `Downloading "${v.name}". See the Downloads tab.` : 'Already in your downloads.'); }
-    catch (e) { toast(e.message); }
-  };
-  $('mplay').focus();
+async function loadHomeFolders() {
+  const sec = TILES[H.tile].id;
+  H.folders = null; H.folder = 0; H.scroll = null; renderHome();
+  const f = await visibleFolders(sec);
+  if (TILES[H.tile].id !== sec) return;
+  H.folders = f;
+  if (sec === 'live' && f.length > 1 && !favs().length) H.folder = 1;
+  renderHome();
 }
-
-async function pageShow(show) {
-  loading();
-  let seasons;
-  try { seasons = await api(`/api/seasons?id=${encodeURIComponent(show.id)}&cmd=${encodeURIComponent(show.cmd)}&direct=${show.direct ? 1 : 0}`); }
-  catch (e) { return errorView(e.message, () => pageShow(show)); }
-  if (!seasons.length) return errorView("Couldn't find any episodes for this show.", () => pageShow(show));
-  let sel = 0;
-  const sn = (s, i) => { const m = /(\d+)/.exec(s.name); return m ? +m[1] : i + 1; };
-  const queue = (s, i, ep) => api('/api/download', { id: `ep:${show.id}:${s.id}:${ep}`, title: `S${sn(s, i)} E${ep}`, group: show.name, cmd: s.cmd, ep, direct: show.direct }).then((r) => r.added);
-  const total = seasons.reduce((a, s) => a + s.episodes.length, 0);
-  const draw = () => {
-    const s = seasons[sel];
-    $('main').innerHTML = `<div class="head"><div style="display:flex;align-items:center;gap:8px;min-width:0"><button class="icon-btn" id="sback" aria-label="Back" style="color:var(--tx)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(show.name)}</h1></div></div>
-      ${show.description && show.description !== 'null' ? `<p style="color:#C9D1DC;line-height:1.4;max-width:720px">${esc(show.description)}</p>` : ''}
-      <button class="btn primary" id="dlall" style="margin:4px 0 16px">${svg('dl')} Download all ${seasons.length} season${seasons.length === 1 ? '' : 's'} (${total} episodes)</button>
-      <div id="schips"></div>
-      <div class="head" style="margin:8px 0"><strong>Season ${sn(s, sel)} · ${s.episodes.length} episodes</strong><button class="btn" id="dlseason">${svg('dl', 18)} Download season</button></div>
-      <div>${s.episodes.map((ep) => `<div class="item"><button class="icon-btn" data-play="${ep}" aria-label="Play episode ${ep}" style="color:var(--tx)">${svg('play')}</button>
-        <div class="grow" style="font-weight:600">Episode ${ep}</div>
-        <button class="icon-btn" data-dl="${ep}" aria-label="Download episode ${ep}">${svg('dl')}</button></div>`).join('')}</div>`;
-    if (seasons.length > 1) $('schips').replaceChildren(chips(seasons.map((x, i) => [String(i), 'Season ' + sn(x, i)]), String(sel), (id) => { sel = +id; draw(); }));
-    $('sback').onclick = () => go('shows');
-    $('main').querySelectorAll('[data-play]').forEach((b) => b.onclick = () => playVod(`${show.name} · S${sn(s, sel)} E${b.dataset.play}`, `/api/vod_url?cmd=${encodeURIComponent(s.cmd)}&ep=${b.dataset.play}&direct=${show.direct ? 1 : 0}`));
-    $('main').querySelectorAll('[data-dl]').forEach((b) => b.onclick = async () => { try { await queue(s, sel, +b.dataset.dl); b.innerHTML = svg('check'); b.style.color = 'var(--ok)'; toast(`Downloading S${sn(s, sel)} E${b.dataset.dl}`); } catch (e) { toast(e.message); } });
-    $('dlseason').onclick = async () => { let n = 0; for (const ep of s.episodes) if (await queue(s, sel, ep)) n++; toast(n ? `Downloading ${n} episodes. See the Downloads tab.` : 'This season is already in your downloads.'); };
-    $('dlall').onclick = async () => {
-      if (!confirm(`Download all seasons?\n\nThis adds ${total} episodes to your downloads. They download a couple at a time, so this can take a while. Keep this window open.`)) return;
-      let n = 0; for (let i = 0; i < seasons.length; i++) for (const ep of seasons[i].episodes) if (await queue(seasons[i], i, ep)) n++;
-      toast(n ? `Downloading ${n} episodes. See the Downloads tab.` : 'Everything is already in your downloads.');
-    };
-  };
-  draw();
+function showHome() { stopLive(); show('v-home'); loadHomeFolders(); }
+function moveTile(d) { H.tile = (H.tile + d + TILES.length) % TILES.length; loadHomeFolders(); }
+function moveFolder(d) { if (!H.folders || !H.folders.length) return; H.folder = Math.max(0, Math.min(H.folders.length - 1, H.folder + d)); renderHome(); }
+function openTile(folderId) {
+  const t = TILES[H.tile].id;
+  const fid = folderId ?? (H.folders && H.folders[H.folder] ? H.folders[H.folder].id : null);
+  openSection(t, fid);
 }
-
-// -------------------------------------------------------------- downloads
-let dlTimer;
-const size = (b) => { if (!b) return ''; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i >= 2 ? 1 : 0) + ' ' + u[i]; };
-async function pageDownloads() {
-  const draw = async () => {
-    let list;
-    try { list = await api('/api/downloads'); } catch (e) { return; }
-    if (tab !== 'downloads') return;
-    const groups = {};
-    list.forEach((t) => (groups[t.group] = groups[t.group] || []).push(t));
-    const active = list.filter((t) => t.status === 'queued' || t.status === 'downloading').length;
-    $('main').innerHTML = `<div class="head"><h1>Downloads</h1>${active ? `<span class="muted">${active} in progress</span>` : ''}</div>
-      <p class="muted" style="margin-top:0">Saved to ${esc(STATE.folder)}. Keep this window open while downloads run.</p>
-      ${!list.length ? '<div class="center">Nothing downloaded yet.<br>Open a movie or show and tap Download.</div>' : ''}
-      ${Object.entries(groups).map(([g, ts]) => `<h3 style="margin:18px 4px 6px">${esc(g)}</h3>` + ts.map((t) => {
-        const pct = t.total ? t.received / t.total : null;
-        const sub = { queued: 'Waiting…', downloading: pct != null ? `${Math.round(pct * 100)}% · ${size(t.received)} of ${size(t.total)}` : size(t.received), done: 'Ready to watch', failed: t.error, cancelled: 'Cancelled' }[t.status];
-        const acts = { queued: [['cancel', 'x', 'Cancel']], downloading: [['cancel', 'x', 'Cancel']], done: [['remove', 'trash', 'Delete']], failed: [['retry', 'retry', 'Try again'], ['remove', 'x', 'Remove']], cancelled: [['retry', 'retry', 'Try again'], ['remove', 'x', 'Remove']] }[t.status];
-        return `<div class="item">${t.status === 'done' ? `<button class="icon-btn" data-watch="${esc(t.id)}" data-t="${esc(g + ' · ' + t.title)}" aria-label="Watch" style="color:var(--ac)">${svg('play')}</button>` : `<span class="icon-btn">${svg('dl')}</span>`}
-          <div class="grow"><div style="font-weight:600">${esc(t.title)}</div><div style="color:${t.status === 'failed' ? 'var(--err)' : 'var(--mu)'};font-size:14px">${esc(sub)}</div>
-          ${t.status === 'downloading' ? `<div class="bar"><i style="width:${pct != null ? pct * 100 : 30}%"></i></div>` : ''}</div>
-          ${acts.map(([a, ic, l]) => `<button class="icon-btn" data-act="${a}" data-id="${esc(t.id)}" aria-label="${l}" title="${l}">${svg(ic)}</button>`).join('')}</div>`;
-      }).join('')).join('')}`;
-    $('main').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => { await api('/api/download_action', { action: b.dataset.act, id: b.dataset.id }); draw(); });
-    $('main').querySelectorAll('[data-watch]').forEach((b) => b.onclick = () => playFile(b.dataset.t, '/file?id=' + encodeURIComponent(b.dataset.watch)));
-  };
-  loading(); await draw();
-  dlTimer = setInterval(draw, 1500);
+function folderRows(compact) {
+  const t = TILES[H.tile];
+  if (H.folders === null) return '<div class="spin"></div>';
+  if (!H.folders.length) {
+    const msg = t.id === 'downloads' ? 'Your saved movies and episodes.' : t.id === 'settings' ? 'Device ID, provider link, updates, hidden folders.' : hiddenOf(t.id).size ? 'All folders are hidden. Show them again in Settings → Hide or show folders.' : 'No folders found.';
+    return `<div class="center" style="min-height:120px">${msg}<br>${phone() ? 'Tap the picture to open.' : 'Press OK to open.'}</div>`;
+  }
+  return H.folders.map((f, i) => `<button class="gl ${i === H.folder ? 'on' : ''}" data-f="${i}"><span class="t">${esc(f.title.toUpperCase())}</span></button>`).join('');
 }
-
-// --------------------------------------------------------------- settings
-function pageSettings() {
-  $('main').innerHTML = `<div class="head"><h1>Settings</h1></div>
-    <div class="card" style="display:flex;flex-direction:column;gap:14px;max-width:640px">
-      <div><div class="label">Device ID</div><div class="mac" style="font-size:22px">${esc(STATE.mac)}</div></div>
-      <div><div class="label">Provider link</div><div style="word-break:break-all;margin-top:6px">${esc(STATE.portal)}</div></div>
-      <div class="row"><button class="btn" id="scopy">Copy device ID</button><button class="btn" id="schange">Change provider or ID</button></div>
-      <div class="muted">Downloads are saved in ${esc(STATE.folder)}</div>
-    </div>
-
-    <h3 style="margin:28px 0 10px">Updates</h3>
-    <div class="card" style="display:flex;flex-direction:column;gap:14px;max-width:640px">
-      <div class="head" style="margin:0"><div><div class="label">This version</div><div style="font-size:20px;font-weight:600;margin-top:4px">${STATE.build ? '1.0.' + STATE.build : '1.0 (test copy)'}</div></div>
-        <button class="btn primary" id="ucheck">Check for updates</button></div>
-      <div id="uresult" class="muted"></div>
-    </div>
-
-    <h3 style="margin:28px 0 10px">Home network</h3>
-    <div class="card" style="display:flex;flex-direction:column;gap:14px;max-width:640px">
-      <label style="display:flex;align-items:center;gap:14px;cursor:pointer">
-        <input type="checkbox" id="ushare" style="width:22px;height:22px;accent-color:var(--ac)">
-        <span><strong>Share updates with my home</strong><br><span class="muted">This computer downloads each new version once. Phones, TV boxes and other computers on the same Wi-Fi update from it.</span></span>
-      </label>
-      <div><label class="label" for="urepo">Your GitHub repository</label>
-        <div class="row" style="margin-top:8px"><input class="field" id="urepo" placeholder="yourname/simpletv" style="flex:3"><button class="btn" id="urepoSave" style="flex:1">Save</button></div></div>
-      <div id="ushareInfo" class="muted" style="line-height:1.5"></div>
+function infoBox() {
+  const last = store.get('lastName', '');
+  return `<div class="panel"><div class="label">LAST WATCHED</div><div style="font-size:20px;font-weight:700;margin:4px 0 14px">${esc(last || 'Nothing yet')}</div>
+    <div class="label">DOWNLOADS</div><div id="dlSummary" style="margin-top:4px;color:#C9D8EE">…</div></div>`;
+}
+async function fillDlSummary() {
+  try {
+    const l = await api('/api/downloads');
+    const ready = l.filter((t) => t.status === 'done').length, act = l.filter((t) => t.status === 'queued' || t.status === 'downloading').length;
+    if ($('dlSummary')) $('dlSummary').textContent = !ready && !act ? 'None yet' : `${ready} ready${act ? ' · ' + act + ' in progress' : ''}`;
+  } catch (e) {}
+}
+function renderHome() {
+  const v = $('v-home');
+  const t = TILES[H.tile], prev = TILES[(H.tile - 1 + TILES.length) % TILES.length], next = TILES[(H.tile + 1) % TILES.length];
+  if (phone()) {
+    let host = (STATE.kind === 'xtream' ? STATE.xt_url : STATE.portal) || '';
+    try { host = new URL(/^https?:/.test(host) ? host : 'http://' + host).host; } catch (e) {}
+    v.innerHTML = `<div style="flex:1;overflow:auto;padding:12px 16px 20px">
+      <div style="display:flex;align-items:center;justify-content:space-between">${logo(38)}
+        <div style="text-align:right"><div class="mu" data-clock="date" style="font-size:13px;font-weight:600">${nowDate()}</div><div data-clock="time" style="font-size:26px;font-weight:700">${nowTime()}</div></div></div>
+      <div class="panel" style="text-align:center;margin-top:14px">
+        <div class="mu" style="font-size:17px;font-weight:600">Device info</div>
+        <div style="margin-top:10px"><span class="mu">Provider: </span><b>${esc(host || '—')}</b></div>
+        <div><span class="mu">App version: </span><b>${STATE.build ? '1.0.' + STATE.build : '1.0'}</b></div>
+        <div style="margin-top:10px;font-size:18px;font-weight:700;color:var(--gold)">Device ID: ${esc(STATE.mac)}</div>
+        <div class="mu" style="font-size:14px">(Give this ID to your IPTV provider)</div></div>
+      <div class="box" style="margin-top:14px;padding:10px 12px;height:${4 * 46 + 20}px;overflow:auto" id="hfolders">${folderRows(true)}</div>
+      <div class="box" style="margin-top:14px;padding:12px 12px 8px;text-align:center" id="htile">
+        <div style="position:relative;aspect-ratio:16/9;border-radius:6px;background:${t.bg};display:flex;align-items:center;justify-content:center;cursor:pointer" id="hopen">
+          ${svg(t.icon, 84, 'style="color:#fff"')}
+          <button class="arrow" id="hprev" style="position:absolute;left:0;top:0;bottom:0;height:auto;color:#fff">${svg('left', 44)}</button>
+          <button class="arrow" id="hnext" style="position:absolute;right:0;top:0;bottom:0;height:auto;color:#fff">${svg('right', 44)}</button></div>
+        <div style="font-size:30px;font-weight:700;margin-top:8px;font-family:'Roboto Condensed',Roboto,sans-serif">${t.label}</div></div>
     </div>`;
-  $('scopy').onclick = () => { navigator.clipboard?.writeText(STATE.mac); toast('Device ID copied'); };
-  $('schange').onclick = () => { LIVE = null; VOD.false.cats = VOD.true.cats = null; showSetup(); };
+    $('hfolders').querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { H.folder = +b.dataset.f; openTile(H.folders[H.folder].id); });
+    $('hopen').onclick = (e) => { if (e.target.closest('.arrow')) return; openTile(); };
+    $('hprev').onclick = (e) => { e.stopPropagation(); moveTile(-1); };
+    $('hnext').onclick = (e) => { e.stopPropagation(); moveTile(1); };
+    let x0 = null;
+    $('htile').ontouchstart = (e) => { x0 = e.touches[0].clientX; };
+    $('htile').ontouchend = (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) moveTile(dx < 0 ? 1 : -1); };
+  } else {
+    const tileHtml = (x, big, act) => `<button class="tile ${big ? 'big' : ''}" data-act="${act}"><div class="pic" style="background:${x.bg}">${svg(x.icon, big ? 78 : 64, 'style="color:#fff"')}</div><div class="lb">${x.label}</div></button>`;
+    v.innerHTML = `
+      <div style="position:absolute;left:36px;top:24px;display:flex;align-items:center;gap:12px">${logo(44)}<div style="font-size:26px;font-weight:700">SimpleTV</div></div>
+      <div class="datebar"><span data-clock="date">${nowDate()}</span>&nbsp;&nbsp;&nbsp;<span data-clock="time" style="color:#fff">${nowTime()}</span></div>
+      <div style="position:absolute;right:40px;top:92px;width:250px">${infoBox()}</div>
+      <div style="position:absolute;left:0;right:0;top:84px;bottom:282px;display:flex;justify-content:center">
+        <div class="box" style="width:420px;padding:4px 12px;display:flex;flex-direction:column;max-height:100%">
+          <button class="arrow" id="fup" style="height:26px;width:100%;color:#fff">${svg('up', 26)}</button>
+          <div id="hfolders" class="list" style="flex:initial">${folderRows(false)}</div>
+          <button class="arrow" id="fdown" style="height:26px;width:100%;color:#fff">${svg('down', 26)}</button>
+        </div></div>
+      <div style="position:absolute;left:0;right:0;bottom:34px;display:flex;align-items:flex-end;justify-content:center;gap:20px">
+        <button class="arrow" id="hprev" style="color:#fff;margin-bottom:70px">${svg('left', 52)}</button>
+        ${tileHtml(prev, false, 'prev')}${tileHtml(t, true, 'open')}${tileHtml(next, false, 'next')}
+        <button class="arrow" id="hnext" style="color:#fff;margin-bottom:70px">${svg('right', 52)}</button></div>
+      <div style="position:absolute;left:36px;bottom:8px;font-size:13px" class="mu">OK = open &nbsp;&nbsp; ◄ ► = switch &nbsp;&nbsp; ▲ ▼ = folder</div>`;
+    v.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => { const a = b.dataset.act; a === 'open' ? openTile() : moveTile(a === 'prev' ? -1 : 1); });
+    $('hprev').onclick = () => moveTile(-1); $('hnext').onclick = () => moveTile(1);
+    $('fup').onclick = () => moveFolder(-1); $('fdown').onclick = () => moveFolder(1);
+    // One click (or tap) opens the folder.
+    $('hfolders').querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { H.folder = +b.dataset.f; openTile(); });
+    if (H.scroll != null) $('hfolders').scrollTop = H.scroll;
+    $('hfolders').onscroll = () => { H.scroll = $('hfolders').scrollTop; };
+    const on = $('hfolders').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  fillDlSummary();
+}
 
-  const NAMES = { android: 'Android', windows: 'Windows', macos: 'Mac', linux: 'Linux', web: 'Web' };
-  const info = async () => {
-    let d; try { d = await api('/api/update_info'); } catch (e) { return; }
-    if (tab !== 'settings') return;
-    $('urepo').value = d.repo || ''; $('ushare').checked = d.share;
-    const shared = Object.entries(d.shared || {}).filter(([, b]) => b != null).map(([p, b]) => `${NAMES[p] || p} 1.0.${b}`).join(' · ');
-    $('ushareInfo').innerHTML = d.share
-      ? `Sharing at <strong style="color:var(--tx)">${esc(d.ip)}:${d.port}</strong>. ${d.status ? esc(d.status) : (shared ? 'Ready to share: ' + esc(shared) + '.' : 'Nothing downloaded yet.')}
-         <div style="margin-top:10px"><button class="btn" id="urefresh">Get latest from GitHub now</button></div>
-         <div style="margin-top:8px">Keep SimpleTV running on this computer so the others can find it. It checks GitHub for new versions every 6 hours.</div>`
-      : 'Off. Turn it on for the computer that stays on most (for example a desktop PC).';
-    if ($('urefresh')) $('urefresh').onclick = async () => {
-      $('urefresh').disabled = true; $('urefresh').textContent = 'Downloading…';
-      try { const r = await api('/api/share_refresh', {}); toast(r.downloaded ? `Got version 1.0.${r.build}. Your devices can update now.` : `Already have the latest (1.0.${r.build}).`); }
-      catch (e) { toast(e.message); }
-      info();
+// ========================================================== page scaffold
+let PAGE = null; // { render, key(e)->bool, keys:[...], back() }
+function scaffold(path, bodyHtml, keys) {
+  const crumb = `${esc(path[0] || '')}${path.length > 1 ? ' <span>/ ' + path.slice(1).map(esc).join(' / ') + '</span>' : ''}`;
+  const kc = ['#D7263D', '#2E9E4F', '#E8B100', '#2F6FEB'];
+  $('v-page').innerHTML = `<div class="hdr"><button class="back" id="pgback" aria-label="Back">${svg('back', 26, 'style="color:#fff"')}</button>${logo(34)}
+      <div class="crumb">${crumb}</div><div class="clock" data-clock="time">${nowTime()}</div></div>
+    <div class="body" id="pgbody">${bodyHtml}</div>
+    ${keys && keys.length ? `<div class="keys">${keys.map((k, i) => `<button class="key" data-k="${i}" ${k[1] ? '' : 'disabled'}><i style="background:${kc[i]}"></i>${esc(k[0])}</button>`).join('')}</div>` : ''}`;
+  $('pgback').onclick = () => goBack();
+  $('v-page').querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { const f = keys[+b.dataset.k][1]; if (f) f(); });
+}
+function openPage(p) { stopLive(); PAGE = p; show('v-page'); p.render(); }
+function goBack() { if (!$('modal').classList.contains('hidden')) return closeModal(); if (PAGE && PAGE.back) { if (PAGE.back() === true) return; } showHome(); }
+function openSection(id, fid) {
+  if (id === 'live') openPage(livePage(fid));
+  else if (id === 'movies') openPage(vodPage(false, fid));
+  else if (id === 'shows') openPage(vodPage(true, fid));
+  else if (id === 'downloads') openPage(downloadsPage());
+  else if (id === 'settings') openPage(settingsPage());
+}
+
+// ------------------------------------------------------------------ modal
+let MODAL = null;
+function closeModal() { $('modal').classList.add('hidden'); $('modal').innerHTML = ''; MODAL = null; }
+function folderPicker(title, list, selected, sec) {
+  // With a section, the last row opens the hide / show list.
+  const folders = sec ? [...list, { id: '__edit__', title: 'Hide or show folders…', edit: true }] : list;
+  return new Promise((resolve) => {
+    let idx = Math.max(0, folders.findIndex((f) => f.id === selected));
+    const draw = () => {
+      $('modal').innerHTML = `<div class="dlg"><h3>${esc(title)}</h3><div class="list" id="mlist">${folders.map((f, i) => `<button class="gl ${i === idx ? 'on' : ''}" data-i="${i}"${f.edit ? ' style="opacity:.85;font-style:italic"' : ''}><span class="t">${f.edit ? '✎ ' + esc(f.title) : esc(f.title.toUpperCase())}</span></button>`).join('')}</div>
+        <button class="btn ghost" id="mclose" style="margin-top:10px">Close</button></div>`;
+      $('mlist').querySelectorAll('[data-i]').forEach((b) => b.onclick = () => { closeModal(); resolve(folders[+b.dataset.i].id); });
+      $('mclose').onclick = () => { closeModal(); resolve(null); };
+      const on = $('mlist').querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
     };
-  };
-  $('ushare').onchange = async (e) => {
-    try { await api('/api/update_settings', { share: e.target.checked }); toast(e.target.checked ? 'Sharing updates with your home' : 'Stopped sharing'); }
-    catch (err) { e.target.checked = false; toast(err.message); }
-    info();
-  };
-  $('urepoSave').onclick = async () => {
-    try { await api('/api/update_settings', { repo: $('urepo').value }); toast('Saved'); } catch (e) { toast(e.message); }
-    info();
-  };
-  $('ucheck').onclick = async () => {
-    const b = $('ucheck'); b.disabled = true; b.textContent = 'Checking…';
-    $('uresult').textContent = 'Looking at home and on GitHub…';
-    try {
-      const r = await api('/api/update_check', {});
-      if (!r.update) $('uresult').textContent = "You're on the latest version.";
-      else {
-        const u = r.update;
-        $('uresult').innerHTML = `<div style="color:var(--tx);margin-bottom:10px">Version 1.0.${u.build} is ready (from ${esc(u.source === 'home' ? 'your home: ' + u.from : 'GitHub')}).</div><button class="btn primary" id="uapply">Update now</button>`;
-        $('uapply').onclick = async () => {
-          $('uapply').disabled = true; $('uapply').textContent = 'Updating…';
-          try {
-            await api('/api/update_apply', { url: u.url, sha256: u.sha256 });
-            $('uresult').textContent = 'Installing and restarting…';
-            const t0 = Date.now();
-            const poll = async () => {
-              try { const s = await api('/api/state'); if (s.build === u.build) return location.reload(); } catch (e) {}
-              if (Date.now() - t0 < 30000) setTimeout(poll, 1000); else $('uresult').textContent = 'Updated. Close this window and start SimpleTV again.';
-            };
-            setTimeout(poll, 1500);
-          } catch (e) { $('uresult').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-        };
-      }
-    } catch (e) { $('uresult').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-    b.disabled = false; b.textContent = 'Check for updates';
-  };
-  info();
+    $('modal').classList.remove('hidden'); draw();
+    MODAL = (e) => {
+      if (e.key === 'ArrowDown') { idx = Math.min(folders.length - 1, idx + 1); draw(); }
+      else if (e.key === 'ArrowUp') { idx = Math.max(0, idx - 1); draw(); }
+      else if (e.key === 'Enter') { closeModal(); resolve(folders[idx].id); }
+      else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') { closeModal(); resolve(null); }
+      return true;
+    };
+  });
+}
+// Tick = shown, no tick = hidden. Saved when the list closes.
+function folderManager(sec) {
+  return new Promise(async (resolve) => {
+    $('modal').innerHTML = '<div class="dlg"><h3>LOADING FOLDERS…</h3><div class="spin"></div></div>'; $('modal').classList.remove('hidden');
+    MODAL = (e) => { if (['Escape', 'Backspace', 'GoBack'].includes(e.key)) { closeModal(); resolve(false); } return true; };
+    const all = await getFolders(sec);
+    if (!$('modal') || $('modal').classList.contains('hidden')) return;
+    const hid = hiddenOf(sec);
+    let idx = 0, q = '';
+    const shown = () => all.length - all.filter((f) => hid.has(String(f.id))).length;
+    const rows = () => all.filter((f) => !q || f.title.toLowerCase().includes(q));
+    const save = async () => {
+      closeModal();
+      try { const r = await api('/api/hidden', { sec, ids: [...hid] }); STATE.hidden = r.hidden; toast(`${shown()} of ${all.length} folders shown`); }
+      catch (e) { toast(e.message); }
+      resolve(true);
+    };
+    const draw = () => {
+      const list = rows(); idx = Math.min(idx, Math.max(0, list.length - 1));
+      $('modal').innerHTML = `<div class="dlg" style="width:560px"><h3>${SECS[sec]} · HIDE OR SHOW FOLDERS</h3>
+        <div class="mu" style="margin:-4px 0 8px">Ticked folders are shown. Press OK (or tap) to tick or untick. <b style="color:#fff" id="mcount">${shown()} of ${all.length} shown</b></div>
+        <input class="field" id="mfind" placeholder="Find a folder" value="${esc(q)}" style="height:40px;margin-bottom:8px">
+        <div class="list" id="mlist">${list.length ? list.map((f, i) => { const on = !hid.has(String(f.id)); return `<button class="gl ${i === idx ? 'on' : ''}" data-i="${i}" style="${on ? '' : 'opacity:.55'}"><span class="n" style="width:46px">${on ? svg('check', 20) : ''}</span><span class="t" style="padding-left:10px">${esc(f.title.toUpperCase())}</span><span class="mu" style="margin-right:12px;font-size:13px">${on ? 'SHOWN' : 'HIDDEN'}</span></button>`; }).join('') : '<div class="center">No folders match.</div>'}</div>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn ghost" id="mall" style="flex:1">Show all</button><button class="btn ghost" id="mnone" style="flex:1">Hide all</button><button class="btn" id="mdone" style="flex:1">Done</button></div></div>`;
+      $('mlist').querySelectorAll('[data-i]').forEach((b) => b.onclick = () => { idx = +b.dataset.i; flip(); });
+      const set = (on) => { rows().forEach((f) => on ? hid.delete(String(f.id)) : hid.add(String(f.id))); draw(); };
+      $('mall').onclick = () => set(true); $('mnone').onclick = () => set(false); $('mdone').onclick = save;
+      const fi = $('mfind');
+      fi.oninput = () => { q = fi.value.trim().toLowerCase(); idx = 0; const pos = fi.selectionStart; draw(); const n = $('mfind'); n.focus(); n.setSelectionRange(pos, pos); };
+      fi.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'ArrowDown' || e.key === 'Enter') { fi.blur(); } if (e.key === 'Escape') save(); };
+      const on = $('mlist').querySelector('.gl.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const flip = () => { const f = rows()[idx]; if (!f) return; const k = String(f.id); hid.has(k) ? hid.delete(k) : hid.add(k); draw(); };
+    MODAL = (e) => {
+      const n = rows().length;
+      if (e.key === 'ArrowDown') { idx = Math.min(n - 1, idx + 1); draw(); }
+      else if (e.key === 'ArrowUp') { idx = Math.max(0, idx - 1); draw(); }
+      else if (e.key === 'Enter') flip();
+      else if (['Escape', 'Backspace', 'GoBack'].includes(e.key)) save();
+      return true;
+    };
+    draw();
+  });
+}
+function searchBox(hint, initial) {
+  return new Promise((resolve) => {
+    $('modal').innerHTML = `<div class="dlg"><h3>SEARCH</h3><input class="field" id="msearch" placeholder="${esc(hint)}" value="${esc(initial || '')}">
+      <div style="display:flex;gap:10px;margin-top:12px">${initial ? '<button class="btn ghost" id="mclear" style="flex:1">Clear</button>' : ''}<button class="btn ghost" id="mcancel" style="flex:1">Cancel</button><button class="btn" id="mgo" style="flex:1">Search</button></div></div>`;
+    $('modal').classList.remove('hidden');
+    const done = (v) => { closeModal(); resolve(v); };
+    $('mgo').onclick = () => done($('msearch').value.trim());
+    $('mcancel').onclick = () => done(null);
+    if ($('mclear')) $('mclear').onclick = () => done('');
+    $('msearch').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') done($('msearch').value.trim()); if (e.key === 'Escape') done(null); };
+    MODAL = () => true;
+    setTimeout(() => $('msearch').focus(), 30);
+  });
+}
+function messageBox(title, html) {
+  $('modal').innerHTML = `<div class="dlg"><h3>${esc(title)}</h3><div style="overflow:auto">${html}</div><button class="btn" id="mok" style="margin-top:14px">Close</button></div>`;
+  $('modal').classList.remove('hidden');
+  $('mok').onclick = closeModal;
+  MODAL = (e) => { if (['Enter', 'Escape', 'Backspace', 'GoBack'].includes(e.key)) closeModal(); return true; };
 }
 
-// ----------------------------------------------------------------- player
-let hls = null, ts = null, overlayT = null;
-const P = { channels: null, idx: 0, seq: 0 };
-const video = $('video');
-function stopMedia() {
-  try { hls && hls.destroy(); } catch (e) {} hls = null;
-  try { ts && (ts.pause(), ts.unload(), ts.detachMediaElement(), ts.destroy()); } catch (e) {} ts = null;
-  video.removeAttribute('src'); video.load();
+// ================================================================ media
+const players = new Map(); // video element -> {hls, ts}
+function detach(video) {
+  const p = players.get(video) || {};
+  try { p.hls && p.hls.destroy(); } catch (e) {}
+  try { p.ts && (p.ts.pause(), p.ts.unload(), p.ts.detachMediaElement(), p.ts.destroy()); } catch (e) {}
+  players.delete(video);
+  video.removeAttribute('src'); try { video.load(); } catch (e) {}
 }
-function attach(url, raw, live) {
-  stopMedia();
+function attach(video, url, raw, live, onFail) {
+  detach(video);
   const low = (raw || url).toLowerCase().split('?')[0];
   const abs = new URL(url, location.href).href;
-  if (low.endsWith('.m3u8') || low.includes('.m3u8')) {
-    if (window.Hls && Hls.isSupported()) { hls = new Hls({ lowLatencyMode: false }); hls.loadSource(abs); hls.attachMedia(video); hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(); }); }
+  const p = {};
+  if (low.includes('.m3u8')) {
+    if (window.Hls && Hls.isSupported()) { p.hls = new Hls(live ? { startFragPrefetch: true, liveSyncDurationCount: 2, maxBufferLength: 20, backBufferLength: 10 }
+        // movies & episodes: load far ahead so a slow moment at the provider doesn't stutter
+        : { startFragPrefetch: true, maxBufferLength: 90, maxMaxBufferLength: 240, maxBufferSize: 400 * 1000 * 1000, backBufferLength: 30, fragLoadingMaxRetry: 6, nudgeMaxRetry: 10, abrEwmaDefaultEstimate: 8000000 }); p.hls.loadSource(abs); p.hls.attachMedia(video); p.hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) onFail && onFail(); }); p.hls.on(Hls.Events.MANIFEST_PARSED, () => qualityReady()); }
     else video.src = abs;
   } else if ((live || low.endsWith('.ts')) && window.mpegts && mpegts.isSupported()) {
-    ts = mpegts.createPlayer({ type: 'mpegts', isLive: !!live, url: abs }, { enableStashBuffer: true, stashInitialSize: 512 * 1024, liveBufferLatencyChasing: false });
-    ts.attachMediaElement(video); ts.load();
-    ts.on(mpegts.Events.ERROR, fail);
-  } else {
-    video.src = abs;
-  }
+    // No start-up buffer: show the picture as soon as the first frames arrive.
+    p.ts = mpegts.createPlayer({ type: 'mpegts', isLive: !!live, url: abs }, { enableStashBuffer: !live, stashInitialSize: 128 * 1024, lazyLoad: false, liveBufferLatencyChasing: !!live, liveBufferLatencyMaxLatency: 3, liveBufferLatencyMinRemain: 0.5 });
+    p.ts.attachMediaElement(video); p.ts.load(); p.ts.on(mpegts.Events.ERROR, () => onFail && onFail());
+  } else video.src = abs;
+  players.set(video, p);
+  video.onerror = () => { if (!p.hls && !p.ts) onFail && onFail(); };
   video.play().catch(() => {});
 }
-function fail() { $('pmsg').innerHTML = `<div class="card"><div style="line-height:1.4">This stream isn't playing right now. Try again or pick another.</div><button class="btn primary" style="margin-top:14px" onclick="reloadP()">Try again</button></div>`; }
-video.addEventListener('error', () => { if (!hls && !ts && video.getAttribute('src')) fail(); });
-video.addEventListener('playing', () => { $('pmsg').innerHTML = ''; });
+
+// The one live video: it sits in the preview box, and moves to the full
+// screen player without reconnecting (providers often allow one stream).
+const liveVideo = document.createElement('video');
+liveVideo.playsInline = true;
+const LV = { ch: null, seq: 0, timer: null, epg: [] };
+function stopLive() { LV.seq++; clearTimeout(LV.timer); LV.ch = null; detach(liveVideo); }
+function tuneLive(ch, now) {
+  clearTimeout(LV.timer);
+  LV.ch = ch; LV.epg = [];
+  const seq = ++LV.seq;
+  setPreviewMsg('<div class="spin" style="margin:0"></div>');
+  const go = async () => {
+    try {
+      const r = await api(`/api/live_url?cmd=${encodeURIComponent(ch.cmd)}&direct=${ch.direct ? 1 : 0}`);
+      if (seq !== LV.seq) return;
+      attach(liveVideo, r.url, r.raw, true, () => { if (seq === LV.seq) setPreviewMsg("This channel isn't playing right now."); });
+      store.set('lastName', `${ch.number ? ch.number + ' · ' : ''}${ch.name}`);
+      const e = await api('/api/epg?id=' + encodeURIComponent(ch.id)).catch(() => []);
+      if (seq !== LV.seq) return;
+      LV.epg = e; drawEpg();
+    } catch (e) { if (seq === LV.seq) setPreviewMsg(esc(e.message)); }
+  };
+  if (now) go(); else LV.timer = setTimeout(go, 180); // short pause so scrolling fast doesn't tune every channel
+}
+liveVideo.addEventListener('playing', () => setPreviewMsg(''));
+function setPreviewMsg(html) { document.querySelectorAll('.vmsg').forEach((m) => m.innerHTML = html); if (!$('player').classList.contains('hidden') && PL.live) $('pmsg').innerHTML = html; }
+function drawEpg() {
+  const e = LV.epg || [];
+  const big = $('pvEpg'), small = $('pvEpgBox');
+  if (big) big.innerHTML = e.length ? e.map((x, i) => `<div>${i === 0 ? `<b class="tm">${hhmm(x.start)}</b><b>${esc(x.title)}</b>` : `<span class="tm">${hhmm(x.start)}</span><span>${esc(x.title)}</span>`}</div>`).join('') : '<div class="mu">No guide information.</div>';
+  if (small) small.innerHTML = e.length ? e.slice(0, 3).map((x, i) => `<div><span class="mu">${hhmm(x.start)} - </span>${i === 0 ? '<b style="color:#fff">' + esc(x.title) + '</b>' : esc(x.title)}</div>`).join('') : `<div>${esc(LV.ch ? (LV.ch.number ? LV.ch.number + ' · ' : '') + LV.ch.name : '')}</div>`;
+  if (!$('player').classList.contains('hidden') && PL.live) $('pepg').innerHTML = e.length ? `<div style="color:#C9D8EE;font-size:13px">On now ${hhmm(e[0].start)}${e[0].end ? ' – ' + hhmm(e[0].end) : ''}</div><div style="font-size:20px;font-weight:700;margin-top:4px">${esc(e[0].title)}</div>${e[1] ? `<div style="color:#C9D8EE;margin-top:4px">Next ${hhmm(e[1].start)} · ${esc(e[1].title)}</div>` : ''}` : '';
+}
+function mountPreview(slotId) {
+  const slot = $(slotId);
+  if (!slot) return;
+  slot.prepend(liveVideo);
+  liveVideo.play().catch(() => {});
+}
+
+// --------------------------------------------------------------- player
+const PL = { live: false, list: null, idx: 0, hideT: null, seq: 0 };
 function showOverlay() {
   $('ptop').classList.remove('fade'); $('pbot').classList.remove('fade');
-  clearTimeout(overlayT);
-  overlayT = setTimeout(() => { $('ptop').classList.add('fade'); $('pbot').classList.add('fade'); }, 5000);
+  clearTimeout(PL.hideT); PL.hideT = setTimeout(() => { if (PL.live) { $('ptop').classList.add('fade'); $('pbot').classList.add('fade'); } }, 5000);
 }
 function openPlayer(title, live) {
   $('player').classList.remove('hidden');
-  $('ptitle').textContent = title;
-  $('plive').classList.toggle('hidden', !live);
+  $('ptitle').textContent = title; $('plive').classList.toggle('hidden', !live);
   $('pbot').classList.toggle('hidden', !live);
-  video.controls = !live;
-  $('pmsg').innerHTML = '<div class="spin"></div>';
+  $('pvideo').classList.toggle('hidden', live);
+  $('pmsg').innerHTML = ''; $('pepg').innerHTML = '';
+  PL.src = null; $('pvlc').classList.add('hidden');
+  qualityReady();
   showOverlay();
 }
-const fmt = (t) => t ? new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-async function tuneLive() {
-  const seq = ++P.seq; const c = P.channels[P.idx];
-  openPlayer(`${c.number} · ${c.name}`, true);
-  $('pepg').innerHTML = '';
+// Quality: when the provider sends more than one, pick Auto or a fixed one.
+function playerHls() {
+  if ($('player').classList.contains('hidden')) return null;
+  const v = $('pvideo').classList.contains('hidden') ? liveVideo : $('pvideo');
+  const p = players.get(v); return p && p.hls ? p.hls : null;
+}
+// Names like YouTube: by width, so wide movies (3840×1608) still read as 4K.
+const resName = (w, h) => !w && !h ? '' : w >= 3800 || h >= 2100 ? '4K' : w >= 2500 || h >= 1400 ? '1440p' : w >= 1900 || h >= 1000 ? '1080p' : w >= 1260 || h >= 700 ? '720p' : w >= 840 || h >= 470 ? '480p' : `${h || Math.round(w * 9 / 16)}p`;
+const qName = (l) => (l.width || l.height) ? resName(l.width, l.height) : l.bitrate ? `${Math.round(l.bitrate / 1000)} kbps` : 'Quality';
+function playerVideo() { return $('pvideo').classList.contains('hidden') ? liveVideo : $('pvideo'); }
+function qualityReady() {
+  const b = $('pq');
+  if ($('player').classList.contains('hidden')) { b.classList.add('hidden'); return; }
+  const h = playerHls(), v = playerVideo();
+  const now = resName(v.videoWidth, v.videoHeight);
+  if (h && h.levels && h.levels.length > 1) {
+    const max = h.levels.reduce((a, l) => (l.width || l.height || 0) > (a.width || a.height || 0) ? l : a, h.levels[0]);
+    b.textContent = (h.autoLevelEnabled ? 'Auto' : qName(h.levels[h.currentLevel] || max)) + (now ? ' · ' + now : '') + ' ▾';
+    b.title = 'Best available: ' + qName(max);
+    b.disabled = false; b.style.cursor = '';
+  } else if (now) {
+    // One quality only: show what it is, like "1080p · max".
+    b.textContent = now + ' · max'; b.title = 'This is the best quality your provider sends for this video';
+    b.disabled = true; b.style.cursor = 'default';
+  } else { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+}
+async function pickQuality() {
+  const h = playerHls(); if (!h || !h.levels || h.levels.length < 2) return;
+  const top = Math.max(...h.levels.map((l) => l.width || l.height || 0));
+  const opts = [{ id: '-1', title: 'Auto (best for your connection)' }, ...h.levels.map((l, i) => ({ id: String(i), title: qName(l) + ((l.width || l.height || 0) === top ? '  (max)' : '') }))
+    .sort((a, b) => (h.levels[+b.id].height || h.levels[+b.id].bitrate) - (h.levels[+a.id].height || h.levels[+a.id].bitrate))];
+  const id = await folderPicker('VIDEO QUALITY', opts, h.autoLevelEnabled ? '-1' : String(h.currentLevel));
+  if (id === null || id === undefined) return;
+  h.currentLevel = +id; // -1 = automatic
+  toast(+id < 0 ? 'Quality: Auto' : 'Quality: ' + qName(h.levels[+id]));
+  qualityReady();
+}
+window.pickQuality = pickQuality;
+$('pq').onclick = pickQuality;
+for (const v of [$('pvideo'), liveVideo]) for (const ev of ['loadedmetadata', 'resize']) v.addEventListener(ev, qualityReady);
+if (window.Hls) {} // levels switch events are handled through 'resize' when the picture size changes
+// Movies: VLC plays 4K smoothly where the browser drops frames.
+function vlcReady(url) {
+  PL.src = url; $('pvlc').classList.remove('hidden');
+  const seq = PL.seq, v = $('pvideo');
+  setTimeout(() => {
+    if (seq !== PL.seq || !v.getVideoPlaybackQuality) return;
+    const q = v.getVideoPlaybackQuality();
+    if (v.videoWidth >= 2560 || (q.totalVideoFrames > 60 && q.droppedVideoFrames / q.totalVideoFrames > 0.1))
+      $('pmsg').innerHTML = `<div class="panel" style="max-width:520px">${v.videoWidth >= 2560 ? 'This is a 4K movie. ' : ''}It may stutter here because your computer can't keep up in the browser.
+        <div style="margin-top:12px;display:flex;gap:10px;justify-content:center"><button class="btn" onclick="openVlc()">Play in VLC (smooth)</button><button class="btn ghost" onclick="$('pmsg').innerHTML=''">Keep watching here</button></div></div>`;
+  }, 7000);
+}
+async function openVlc() {
+  if (!PL.src) return;
   try {
-    const r = await api(`/api/live_url?cmd=${encodeURIComponent(c.cmd)}&direct=${c.direct ? 1 : 0}`);
-    if (seq !== P.seq) return;
-    attach(r.url, r.raw, true);
-    api('/api/epg?id=' + encodeURIComponent(c.id)).then((e) => {
-      if (seq !== P.seq || !e.length) return;
-      $('pepg').innerHTML = `<div style="color:#C9D1DC;font-size:13px">On now ${fmt(e[0].start)}${e[0].end ? ' – ' + fmt(e[0].end) : ''}</div>
-        <div style="font-size:20px;font-weight:700;margin-top:4px">${esc(e[0].title)}</div>
-        ${e[1] ? `<div style="color:#C9D1DC;margin-top:4px">Next ${fmt(e[1].start)} · ${esc(e[1].title)}</div>` : ''}`;
-    }).catch(() => {});
-  } catch (e) { if (seq === P.seq) $('pmsg').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+    await api('/api/open_vlc', { url: PL.src, title: $('ptitle').textContent });
+    toast('Opening in VLC…'); closePlayer();
+  } catch (e) { $('pmsg').innerHTML = `<div class="panel" style="max-width:520px">${esc(e.message)}<div style="margin-top:12px"><button class="btn ghost" onclick="$('pmsg').innerHTML=''">OK</button></div></div>`; }
 }
-function playLive(list, i) { P.channels = list; P.idx = i; tuneLive(); }
-async function playVod(title, urlApi) {
-  P.channels = null; const seq = ++P.seq;
+window.openVlc = openVlc;
+function liveFull(list, idx) {
+  PL.live = true; PL.list = list; PL.idx = idx;
+  $('pslot').prepend(liveVideo); liveVideo.controls = false; liveVideo.play().catch(() => {});
+  const ch = list[idx];
+  openPlayer(`${ch.number ? ch.number + ' · ' : ''}${ch.name}`, true);
+  drawEpg();
+}
+function zap(d) {
+  if (!PL.live || !PL.list) return;
+  PL.idx = (PL.idx + d + PL.list.length) % PL.list.length;
+  const ch = PL.list[PL.idx];
+  $('ptitle').textContent = `${ch.number ? ch.number + ' · ' : ''}${ch.name}`;
+  $('pepg').innerHTML = '';
+  tuneLive(ch, true); showOverlay();
+}
+// Where you stopped, per movie / episode (key), so it picks up there next time.
+// Favorite episodes (TV Shows → VIEW → Favorite episodes).
+const favEps = () => store.get('favEps', []);
+const favEpId = (showId, sid, ep) => `${showId}:${sid}:${ep}`;
+const isFavEp = (showId, sid, ep) => favEps().some((x) => x.id === favEpId(showId, sid, ep));
+function playFavEp(x) {
+  const api_ = `/api/vod_url?cmd=${encodeURIComponent(x.scmd || '')}&ep=${x.ep}&id=${encodeURIComponent(x.show.id)}&sid=${encodeURIComponent(x.sid)}&direct=${x.show.direct ? 1 : 0}`;
+  playVod(x.name, api_, { key: `e:${x.show.id}:${x.sid}:${x.ep}` });
+}
+const posOf = (key) => (store.get('pos', {})[key] || 0);
+function savePos(key, t, dur) {
+  const all = store.get('pos', {});
+  if (!dur || t < 30 || t > dur - 45) delete all[key]; else all[key] = Math.floor(t);
+  const keys = Object.keys(all); if (keys.length > 400) delete all[keys[0]];
+  store.set('pos', all);
+}
+const mmss = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+async function playVod(title, urlApi, opt = {}) {
+  stopLive();
+  PL.live = false; const seq = ++PL.seq;
+  PL.opt = opt; PL.lastSave = 0;
   openPlayer(title, false);
-  try { const r = await api(urlApi); if (seq === P.seq) attach(r.url, r.raw, false); }
-  catch (e) { if (seq === P.seq) $('pmsg').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+  $('pvideo').controls = true;
+  $('pmsg').innerHTML = '<div class="spin"></div>';
+  try {
+    const r = await api(urlApi);
+    if (seq !== PL.seq) return;
+    attach($('pvideo'), r.url, r.raw, false, () => { $('pmsg').innerHTML = `<div class="panel">This video isn't playing.<div style="margin-top:12px;display:flex;gap:10px;justify-content:center"><button class="btn" onclick="openVlc()">Try in VLC</button><button class="btn ghost" onclick="closePlayer()">Back</button></div></div>`; });
+    vlcReady(r.url);
+    const at = opt.key ? posOf(opt.key) : 0;
+    if (at) {
+      const v = $('pvideo');
+      const jump = () => { if (seq !== PL.seq) return; if (!v.duration || at < v.duration - 45) v.currentTime = at; toast(`Picking up at ${mmss(at)}`); };
+      if (v.readyState >= 1) jump(); else v.addEventListener('loadedmetadata', jump, { once: true });
+    }
+  } catch (e) { if (seq === PL.seq) $('pmsg').innerHTML = `<div class="panel"><div class="err">${esc(e.message)}</div><div class="mu" style="margin-top:8px;font-size:14px">Version 1.0.${STATE.build || 0} · Settings → Problem log shows what your provider answered.</div><div style="margin-top:12px"><button class="btn" onclick="closePlayer()">Back</button></div></div>`; }
 }
-function playFile(title, url) { P.channels = null; ++P.seq; openPlayer(title, false); attach(url, url, false); }
-function zap(d) { if (!P.channels) return; const n = P.channels.length; P.idx = (P.idx + d + n) % n; tuneLive(); }
-window.reloadP = () => { if (P.channels) tuneLive(); };
-function closePlayer() { ++P.seq; stopMedia(); $('player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+function playFile(title, url, raw) { stopLive(); PL.live = false; ++PL.seq; openPlayer(title, false); $('pvideo').controls = true; attach($('pvideo'), url, raw || url, false); vlcReady(url); }
+$('pvideo').addEventListener('playing', () => { if (!PL.live && !PL.counting) $('pmsg').innerHTML = ''; });
+$('pvideo').addEventListener('timeupdate', () => {
+  const v = $('pvideo'), o = PL.opt || {};
+  if (PL.live || !o.key || $('player').classList.contains('hidden')) return;
+  if (Date.now() - (PL.lastSave || 0) > 5000) { PL.lastSave = Date.now(); savePos(o.key, v.currentTime, v.duration); if (o.onProgress) o.onProgress(v.currentTime, v.duration); }
+});
+$('pvideo').addEventListener('ended', () => {
+  const o = PL.opt || {};
+  if (PL.live || $('player').classList.contains('hidden')) return;
+  if (o.key) savePos(o.key, 0, 0);
+  if (o.onProgress) o.onProgress(1, 1);
+  if (!o.next) return;
+  // Next episode in 10 seconds, unless they say no.
+  const seq = PL.seq; let n = 10; PL.counting = true;
+  const draw = () => { $('pmsg').innerHTML = `<div class="panel" style="max-width:520px"><div class="label">UP NEXT</div><div style="font-size:20px;font-weight:700;margin:6px 0 4px">${esc(o.nextTitle || 'Next episode')}</div><div class="mu">Starting in ${n}…</div>
+    <div style="margin-top:12px;display:flex;gap:10px;justify-content:center"><button class="btn" id="nxGo">Play now</button><button class="btn ghost" id="nxNo">Cancel</button></div></div>`;
+    $('nxGo').onclick = go; $('nxNo').onclick = stop; };
+  const stop = () => { clearInterval(PL.nextTimer); PL.counting = false; $('pmsg').innerHTML = ''; };
+  const go = () => { clearInterval(PL.nextTimer); PL.counting = false; if (seq === PL.seq) o.next(); };
+  draw();
+  clearInterval(PL.nextTimer);
+  PL.nextTimer = setInterval(() => { if (seq !== PL.seq) return clearInterval(PL.nextTimer); if (--n <= 0) go(); else draw(); }, 1000);
+});
+function closePlayer() {
+  const v0 = $('pvideo'), o0 = PL.opt || {};
+  if (!PL.live && o0.key && !$('player').classList.contains('hidden') && v0.currentTime) { savePos(o0.key, v0.currentTime, v0.duration); if (o0.onProgress) o0.onProgress(v0.currentTime, v0.duration); }
+  clearInterval(PL.nextTimer); PL.counting = false; PL.opt = {};
+  ++PL.seq;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $('player').classList.add('hidden');
+  if (PL.live) {
+    PL.live = false;
+    if (PAGE && PAGE.afterFull) PAGE.afterFull(PL.idx);
+  } else detach($('pvideo'));
+}
+window.closePlayer = closePlayer;
 $('pback').onclick = closePlayer;
-$('pprev').onclick = () => zap(-1);
-$('pnext').onclick = () => zap(1);
-$('preload').onclick = () => reloadP();
+$('pprev').onclick = () => zap(-1); $('pnext').onclick = () => zap(1);
+$('preload').onclick = () => { if (PL.live && LV.ch) tuneLive(LV.ch, true); };
 $('player').addEventListener('mousemove', showOverlay);
-$('player').addEventListener('click', (e) => { if (e.target === video && P.channels) showOverlay(); });
+$('player').addEventListener('click', (e) => { if (e.target.tagName === 'VIDEO' && PL.live) showOverlay(); });
+
+// =============================================================== Live TV
+const EDIT_ROW = `<button class="gl big" id="fEdit" style="opacity:.85;font-style:italic"><span class="t">✎ Hide or show folders…</span></button>`;
+function livePage(startFolder) {
+  const P = { folder: null, folders: [], items: [], page: 0, pages: 1, loading: false, err: '', search: '', byName: false, sel: -1, seq: 0 };
+  const tv = () => !phone();
+  const folderName = () => (P.folders.find((f) => f.id === P.folder) || { title: 'Channels' }).title;
+  const sortItems = () => P.items.sort(P.byName ? (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) : (a, b) => a.number - b.number);
+  async function openFolder(id) {
+    P.folder = id; P.items = []; P.page = 0; P.pages = 1; P.sel = -1; P.err = ''; P.loading = false; P.seq++;
+    page.render(); await more();
+  }
+  async function more() {
+    if (P.folder === null || P.loading || P.page >= P.pages) return;
+    if (P.folder === 'fav') {
+      let f = favs(); if (P.search) f = f.filter((c) => c.name.toLowerCase().includes(P.search.toLowerCase()));
+      P.items = f; sortItems(); P.page = 1; P.pages = 1;
+      if (P.items.length) select(0, true); drawList(); return;
+    }
+    const seq = P.seq; P.loading = true; drawFoot();
+    try {
+      const r = await api(`/api/live_page?genre=${encodeURIComponent(P.folder)}&page=${P.page + 1}&search=${encodeURIComponent(P.search)}`);
+      if (seq !== P.seq) return;
+      const keep = P.items[P.sel];
+      P.page++; P.pages = r.pages; P.items.push(...r.items); if (P.byName) sortItems();
+      P.loading = false;
+      if (keep) P.sel = P.items.indexOf(keep);
+      drawList();
+      if (P.sel < 0 && P.items.length) select(0, true);
+      if (P.items.length < 80 && P.page < P.pages) more();
+    } catch (e) { if (seq !== P.seq) return; P.loading = false; if (!P.items.length) P.err = e.message; drawList(); }
+  }
+  function rowHtml(c, i) {
+    const fav = isFav(c.id);
+    return `<button class="gl ${i === P.sel ? 'on' : ''}" data-i="${i}"><span class="n">${c.number || ''}</span>${c.logo ? `<img class="lg" src="${esc(c.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<span class="t">${esc(c.name)}</span>${fav ? `<span class="star">${svg('star', 18, 'fill="currentColor" stroke="none"')}</span>` : ''}</button>`;
+  }
+  function drawList() {
+    const l = $('lvList'); if (!l) return;
+    if (P.err) l.innerHTML = `<div class="center err">${esc(P.err)}</div>`;
+    else if (!P.items.length) l.innerHTML = P.loading || P.page === 0 ? '<div class="spin"></div>' : `<div class="center">${P.folder === 'fav' ? 'No favorites yet.<br>Pick a channel and press the yellow FAVORITE button.' : P.search ? `No channels match "${esc(P.search)}".` : 'No channels in this folder.'}</div>`;
+    else l.innerHTML = P.items.map(rowHtml).join('');
+    l.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => tap(+b.dataset.i));
+    drawFoot();
+    const on = l.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  function drawFoot() { const f = $('lvFoot'); if (f) f.textContent = `${P.items.length} CHANNELS${P.page < P.pages ? ' · LOADING MORE…' : ''}`; }
+  function select(i, now) {
+    if (i < 0 || i >= P.items.length) return;
+    const l = $('lvList');
+    if (l) { const old = l.querySelector('.gl.on'); if (old) old.classList.remove('on'); const b = l.querySelector(`[data-i="${i}"]`); if (b) { b.classList.add('on'); b.scrollIntoView({ block: 'nearest' }); } }
+    const changed = P.sel !== i || !LV.ch || LV.ch.id !== P.items[i].id;
+    P.sel = i;
+    drawPreviewInfo();
+    if (changed) tuneLive(P.items[i], now);
+    if (P.sel > P.items.length - 15) more();
+  }
+  function tap(i) { if (i === P.sel && LV.ch && LV.ch.id === P.items[i].id) liveFull(P.items, i); else select(i, true); }
+  function drawPreviewInfo() {
+    const c = P.items[P.sel]; const t = $('pvTitle'); if (t && c) t.textContent = `${c.number ? c.number + '  ' : ''}${c.name.toUpperCase()}`;
+    const fb = $('lvFavBtn'); if (fb && c) fb.innerHTML = svg('star', 26, isFav(c.id) ? 'fill="currentColor"' : '');
+  }
+  async function pickFolder() {
+    const id = await folderPicker('LIVE TV FOLDERS', P.folders, P.folder, 'live');
+    if (id === '__edit__') { if (await folderManager('live')) { P.folders = await liveFolders(); P.folder === null ? page.render() : 0; } return pickFolder(); }
+    if (id) openFolder(id);
+  }
+  function toggleSort() { P.byName = !P.byName; const keep = P.items[P.sel]; sortItems(); P.sel = keep ? P.items.indexOf(keep) : -1; toast(P.byName ? 'Sorted by name' : 'Sorted by number'); page.render(); }
+  function fav() { const c = P.items[P.sel]; if (!c) return toast('Pick a channel first'); const added = toggleFav(c); toast(added ? 'Added to favorites' : 'Removed from favorites'); if (P.folder === 'fav') openFolder('fav'); else { drawList(); drawPreviewInfo(); } }
+  async function search() { const v = await searchBox('Channel name', P.search); if (v === null) return; P.search = v; openFolder(P.folder || '*'); }
+  function guide() {
+    const c = P.items[P.sel]; if (!c) return;
+    const e = LV.epg || [];
+    messageBox(`TV GUIDE · ${c.name}`, e.length ? `<div class="epg">${e.map((x) => `<div><span class="tm"><b>${hhmm(x.start)}</b></span><span>${esc(x.title)}</span></div>`).join('')}</div>` : '<div class="mu">No guide information for this channel.</div>');
+  }
+  const page = {
+    render() {
+      if (P.folder === null) {
+        scaffold(['LIVE TV'], `<div class="list" style="padding:4px 14px">${P.folders.length ? P.folders.map((f, i) => `<button class="gl big" data-f="${i}"><span class="t">${esc(f.title.toUpperCase())}</span></button>`).join('') + EDIT_ROW : '<div class="spin"></div>'}</div>`);
+        $('pgbody').querySelectorAll('[data-f]').forEach((b) => b.onclick = () => openFolder(P.folders[+b.dataset.f].id));
+        if ($('fEdit')) $('fEdit').onclick = async () => { if (await folderManager('live')) { P.folders = await liveFolders(); page.render(); } };
+        return;
+      }
+      const path = ['LIVE TV', folderName().toUpperCase(), P.byName ? 'BY NAME' : 'BY NUMBER'];
+      if (tv()) {
+        if (P.search) path.push('SEARCH: ' + P.search.toUpperCase());
+        scaffold(path, `<button class="side l" id="lvFolders"><span>FOLDERS</span></button>
+          <div style="width:500px;margin-left:14px;display:flex;flex-direction:column;min-height:0"><div class="list" id="lvList"></div><div class="foot" id="lvFoot"></div></div>
+          <div style="flex:1;min-width:0;margin-left:22px;overflow:auto">
+            <div class="vbox" id="pvSlot"><div class="msg vmsg"></div><span class="badge">LIVE</span></div>
+            <div style="display:flex;align-items:center;gap:8px;margin:12px 0 8px"><div id="pvTitle" style="flex:1;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+              <button class="btn ghost" id="pvReload" style="height:40px">${svg('retry', 18)}Reload</button><button class="btn" id="pvFull" style="height:40px">Full screen</button></div>
+            <div class="epg" id="pvEpg"></div></div>
+          <button class="side r" id="lvGuide" style="margin-left:14px"><span>TV GUIDE</span></button>`,
+          [['FOLDERS', pickFolder], ['SORT', toggleSort], ['FAVORITE', fav], ['SEARCH', search]]);
+        $('lvFolders').onclick = pickFolder; $('lvGuide').onclick = guide;
+        $('pvReload').onclick = () => { const c = P.items[P.sel]; if (c) tuneLive(c, true); };
+        $('pvFull').onclick = () => { if (P.sel >= 0) liveFull(P.items, P.sel); };
+      } else {
+        scaffold(path, `<div style="flex:1;display:flex;flex-direction:column;min-height:0;padding:4px 12px 0">
+          <div style="display:flex;gap:10px"><button class="pb" id="lvFolders">◄&nbsp; Folders</button><button class="pb" id="lvGuide">TV Guide &nbsp;►</button></div>
+          <div class="vbox" id="pvSlot" style="margin-top:10px"><div class="msg vmsg"></div><span class="badge">LIVE</span></div>
+          <div class="epgbox" id="pvEpgBox" style="margin-top:8px"></div>
+          <div style="display:flex;gap:10px;margin-top:10px"><button class="pb" id="lvSort">${svg('sort', 22)}${P.byName ? 'By name' : 'By number'}</button><button class="pb" id="lvFavBtn"></button></div>
+          <div style="position:relative;margin-top:10px"><input class="field" id="lvSearch" placeholder="Search" value="${esc(P.search)}" style="padding-left:44px;border-radius:12px;background:#0C3A70;border:1.5px solid rgba(143,182,238,.6)"><span style="position:absolute;left:14px;top:13px" class="mu">${svg('search', 22)}</span></div>
+          <div class="list" id="lvList" style="margin-top:8px"></div><div class="foot" id="lvFoot"></div></div>`);
+        $('lvFolders').onclick = pickFolder; $('lvGuide').onclick = guide; $('lvSort').onclick = toggleSort; $('lvFavBtn').onclick = fav;
+        let t; $('lvSearch').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { P.search = e.target.value.trim(); openFolder(P.folder || '*'); }, 600); };
+        $('lvSearch').onkeydown = (e) => e.stopPropagation();
+      }
+      $('pvSlot').onclick = () => { if (P.sel >= 0) liveFull(P.items, P.sel); };
+      mountPreview('pvSlot');
+      drawList(); drawPreviewInfo(); drawEpg();
+      $('lvList').addEventListener('scroll', (e) => { const l = e.target; if (l.scrollTop + l.clientHeight > l.scrollHeight - 600) more(); });
+    },
+    key(e) {
+      if (P.folder === null) return false;
+      const k = e.key;
+      if (k === 'ArrowDown') select(Math.min(P.items.length - 1, P.sel + 1));
+      else if (k === 'ArrowUp') select(Math.max(0, P.sel - 1));
+      else if (k === 'PageDown') select(Math.min(P.items.length - 1, P.sel + 10));
+      else if (k === 'PageUp') select(Math.max(0, P.sel - 10));
+      else if (k === 'Enter') { if (P.sel >= 0) liveFull(P.items, P.sel); }
+      else if (k === 'ArrowLeft') pickFolder();
+      else if (k === 'ArrowRight') guide();
+      else return false;
+      return true;
+    },
+    colour: [() => pickFolder(), () => toggleSort(), () => fav(), () => search()],
+    afterFull(idx) {
+      P.sel = idx;
+      const l = $('lvList'); if (l) { const o = l.querySelector('.gl.on'); if (o) o.classList.remove('on'); const b = l.querySelector(`[data-i="${idx}"]`); if (b) { b.classList.add('on'); b.scrollIntoView({ block: 'nearest' }); } }
+      mountPreview('pvSlot'); drawPreviewInfo(); drawEpg();
+    },
+    back() { if (P.folder !== null && phone() && !startFolder) { stopLive(); P.folder = null; page.render(); return true; } stopLive(); return false; },
+  };
+  async function liveFolders() { const f = await visibleFolders('live'); return f.length ? f : [{ id: 'fav', title: 'Favorites' }, { id: '*', title: 'All channels' }]; }
+  liveFolders().then((f) => {
+    P.folders = f;
+    const start = startFolder || (tv() ? (favs().length ? 'fav' : '*') : null);
+    if (start) openFolder(start); else page.render();
+  });
+  return page;
+}
+
+// ======================================================= Movies & Shows
+function vodPage(series, startFolder) {
+  const label = series ? 'TV SHOWS' : 'MOVIES';
+  const P = { folder: null, folders: [], items: [], page: 0, pages: 1, loading: false, err: '', search: '', byName: false, oldest: false, known: false, sel: -1, seq: 0, detail: null };
+  const tv = () => !phone();
+  const folderName = () => P.folder === 'feps' ? '★ Favorite episodes' : (P.folders.find((f) => f.id === P.folder) || { title: label }).title;
+  const isShow = (v) => !v.epref && (series || v.series);
+  // ★ Favorites and ▶ Continue watching live on this device, per section.
+  const favKey = series ? 'favShows' : 'favMovies', recKey = series ? 'recentShows' : 'recentMovies';
+  const slim = (v) => ({ id: v.id, name: v.name, cmd: v.cmd, poster: v.poster, year: v.year, description: v.description, series: v.series, direct: v.direct });
+  const favList = () => store.get(favKey, []);
+  const isFavV = (v) => v.epref ? favEps().some((x) => x.id === v.id) : favList().some((x) => x.id === v.id);
+  function toggleFavV(v) {
+    if (v.epref) {
+      store.set('favEps', favEps().filter((x) => x.id !== v.id)); toast('Removed from favorite episodes');
+      P.items = P.items.filter((x) => x.id !== v.id); P.sel = Math.min(P.sel, P.items.length - 1); drawList(); drawDetail(); drawKeys(); return;
+    }
+    let f = favList(); const had = f.some((x) => x.id === v.id);
+    f = had ? f.filter((x) => x.id !== v.id) : [slim(v), ...f]; store.set(favKey, f);
+    toast(had ? `Removed "${v.name}" from favorites` : `★ Added "${v.name}" to favorites`);
+    if (P.folder === 'fav' && had) { P.items = P.items.filter((x) => x.id !== v.id); P.sel = Math.min(P.sel, P.items.length - 1); }
+    drawList(); drawDetail(); drawKeys();
+  }
+  function markRecent(v) { store.set(recKey, [slim(v), ...store.get(recKey, []).filter((x) => x.id !== v.id)].slice(0, 40)); }
+  const SPECIAL = [{ id: 'fav', title: '★ Favorites' }, { id: 'recent', title: '▶ Continue watching' }];
+  async function openFolder(id) { P.folder = id; P.items = []; P.page = 0; P.pages = 1; P.known = false; P.sel = -1; P.err = ''; P.loading = false; P.seq++; P.detail = null; page.render(); await more(); }
+  async function more() {
+    if (P.folder === 'fav' || P.folder === 'recent' || P.folder === 'feps') {
+      if (P.page) return;
+      let lst = P.folder === 'fav' ? favList() : P.folder === 'feps' ? favEps().map((x) => ({ ...x, epref: true, poster: x.show.poster })) : store.get(recKey, []);
+      if (P.search) lst = lst.filter((v) => v.name.toLowerCase().includes(P.search.toLowerCase()));
+      if (P.byName) lst = [...lst].sort((a, b) => a.name.localeCompare(b.name));
+      else if (P.oldest) lst = [...lst].reverse();
+      P.items = lst; P.page = 1; P.pages = 1; drawList();
+      if (P.sel < 0 && P.items.length && tv()) select(0);
+      return;
+    }
+    if (P.folder === null || P.loading || P.page >= P.pages) return;
+    const seq = P.seq; P.loading = true; drawFoot();
+    const url = (n) => `/api/vod?series=${series ? 1 : 0}&cat=${encodeURIComponent(P.folder)}&page=${n}&search=${encodeURIComponent(P.search)}&byname=${P.byName ? 1 : 0}`;
+    if (P.oldest && !P.byName) {
+      // Oldest first: the provider lists newest first, so read its pages from the end.
+      try {
+        if (!P.known) { const r1 = await api(url(1)); if (seq !== P.seq) return; P.pages = r1.pages; P.known = true; if (r1.pages <= 1) { P.page = 1; P.items = [...r1.items].reverse(); P.loading = false; drawList(); if (P.sel < 0 && P.items.length && tv()) select(0); return; } }
+        const want = []; for (let n = P.pages - P.page; n >= 1 && want.length < 4; n--) want.push(n);
+        const rs = await Promise.all(want.map((n) => api(url(n)).catch(() => null)));
+        if (seq !== P.seq) return;
+        for (const x of rs) { if (!x) break; P.page++; P.items.push(...[...x.items].reverse()); }
+        P.loading = false; drawList();
+        if (P.sel < 0 && P.items.length && tv()) select(0);
+        if (P.items.length < 80 && P.page < P.pages) more();
+      } catch (e) { if (seq !== P.seq) return; P.loading = false; if (!P.items.length) P.err = e.message; drawList(); }
+      return;
+    }
+    const t0 = Date.now();
+    const tick = setInterval(() => { const w = $('vdWait'); if (seq !== P.seq || !P.loading) return clearInterval(tick); if (w) w.textContent = `Asking your provider… ${Math.round((Date.now() - t0) / 1000)}s (some providers are slow with movies)`; }, 1000);
+    try {
+      const r = await api(`/api/vod?series=${series ? 1 : 0}&cat=${encodeURIComponent(P.folder)}&page=${P.page + 1}&search=${encodeURIComponent(P.search)}&byname=${P.byName ? 1 : 0}`);
+      if (seq !== P.seq) return;
+      clearInterval(tick);
+      P.page++; P.pages = r.pages; P.items.push(...r.items);
+      // Ask for the next few pages at the same time instead of one by one.
+      const want = Math.min(P.pages, P.page + (P.items.length < 80 ? 5 : 3));
+      const nums = []; for (let n = P.page + 1; n <= want; n++) nums.push(n);
+      drawList();
+      if (P.sel < 0 && P.items.length && tv()) select(0);
+      if (nums.length) {
+        const rs = await Promise.all(nums.map((n) => api(`/api/vod?series=${series ? 1 : 0}&cat=${encodeURIComponent(P.folder)}&page=${n}&search=${encodeURIComponent(P.search)}&byname=${P.byName ? 1 : 0}`).catch(() => null)));
+        if (seq !== P.seq) return;
+        for (const x of rs) { if (!x) break; P.page++; P.items.push(...x.items); }
+        drawList();
+      }
+      P.loading = false; drawFoot();
+      if (P.items.length < 80 && P.page < P.pages) more();
+    } catch (e) { clearInterval(tick); if (seq !== P.seq) return; P.loading = false; if (!P.items.length) P.err = e.message; drawList(); }
+  }
+  const year = (v) => v.year && v.year !== 'null' ? v.year : '';
+  function drawList() {
+    const l = $('vdList'); if (!l) return;
+    if (P.err) l.innerHTML = `<div class="center err">${esc(P.err)}</div>`;
+    else if (!P.items.length) l.innerHTML = P.loading || P.page === 0 || (P.search && P.page < P.pages) ? `<div class="spin"></div><div class="center" id="vdWait" style="padding-top:0">${P.search && P.page ? `Searching for "${esc(P.search)}"… page ${P.page} of ${P.pages}` : 'Asking your provider…'}</div>` : `<div class="center">${P.search ? `Nothing matches "${esc(P.search)}".` : P.folder === 'feps' ? 'No favorite episodes yet. Open a show, pick an episode and press the yellow FAVORITE key.' : P.folder === 'fav' ? 'No favorites yet. Pick a title and press the yellow FAVORITE key (or ☆ Add to favorites) to add it here.' : P.folder === 'recent' ? 'Nothing yet. Titles you watch show up here.' : 'Nothing in this folder.'}</div>`;
+    else l.innerHTML = P.items.map((v, i) => `<button class="gl big ${i === P.sel ? 'on' : ''}" data-i="${i}">${v.poster ? `<img class="po" src="${esc(v.poster)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<span class="po"></span>'}<span class="t">${isFavV(v) ? '<span style="color:var(--gold)">★ </span>' : ''}${esc(v.name)}<span class="s">${[year(v), isShow(v) ? 'SERIES' : ''].filter(Boolean).join(' · ')}</span></span></button>`).join('');
+    l.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => tap(+b.dataset.i));
+    drawFoot();
+    const on = l.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  function drawFoot() { const f = $('vdFoot'); if (f) f.textContent = `${P.items.length} ${P.search ? 'MATCHES' : 'TITLES'}${P.page < P.pages ? (P.search ? ` · SEARCHING ${P.page}/${P.pages}…` : ' · LOADING MORE…') : ''}`; }
+  function select(i) {
+    if (i < 0 || i >= P.items.length) return;
+    const l = $('vdList');
+    if (l) { const o = l.querySelector('.gl.on'); if (o) o.classList.remove('on'); const b = l.querySelector(`[data-i="${i}"]`); if (b) { b.classList.add('on'); b.scrollIntoView({ block: 'nearest' }); } }
+    P.sel = i; drawDetail(); drawKeys();
+    if (P.sel > P.items.length - 15) more();
+  }
+  function tap(i) {
+    const v = P.items[i];
+    if (!tv()) { P.sel = i; P.detail = v; page.render(); return; }
+    if (i === P.sel) { isShow(v) ? openShow(v) : playMovie(v); } else select(i);
+  }
+  // MAG boxes use /media/<id>.mpg when the provider leaves a title's command empty.
+  const vcmd = (v) => v.cmd && v.cmd !== 'null' ? v.cmd : '';
+  const movieApi = (v) => `/api/vod_url?cmd=${encodeURIComponent(vcmd(v))}&id=${encodeURIComponent(v.id)}&direct=${v.direct ? 1 : 0}`;
+  const playMovie = (v) => { if (v.epref) return playFavEp(v); markRecent(v); playVod(v.name, movieApi(v), { key: 'm:' + v.id }); };
+  async function dlMovie(v) { try { const r = await api('/api/download', { id: 'movie:' + v.id, title: v.name, group: 'Movies', cmd: vcmd(v), direct: v.direct, movie_id: v.id }); toast(r.added ? `Downloading "${v.name}". See Downloads.` : 'Already in your downloads.'); } catch (e) { toast(e.message); } }
+  function detailHtml(v) {
+    const d = v.description && v.description !== 'null' ? v.description : '';
+    return `<div class="panel" style="display:flex;gap:20px;${phone() ? 'flex-direction:column;align-items:center;text-align:center' : ''}">
+      ${v.poster ? `<img src="${esc(v.poster)}" alt="" style="width:160px;height:236px;object-fit:cover;border-radius:8px;background:#1C478C;flex:none" onerror="this.style.visibility='hidden'">` : `<div style="width:160px;height:236px;border-radius:8px;background:#1C478C;flex:none;display:flex;align-items:center;justify-content:center;padding:10px;text-align:center">${esc(v.name)}</div>`}
+      <div style="min-width:0"><div style="font-size:24px;font-weight:700;letter-spacing:.5px">${esc(v.name.toUpperCase())}</div>
+        ${year(v) ? `<div class="mu" style="margin-top:6px;font-size:16px">${esc(year(v))}</div>` : ''}
+        ${d ? `<div style="margin-top:12px;color:#D6E2F5;line-height:1.45;max-height:10em;overflow:auto">${esc(d)}</div>` : ''}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;${phone() ? 'justify-content:center' : ''}">
+          ${isShow(v) ? `<button class="btn" id="dOpen">${svg('play', 18)}Episodes</button>` : v.epref ? `<button class="btn" id="dPlay">${svg('play', 18)}Play</button>` : `<button class="btn" id="dPlay">${svg('play', 18)}${posOf('m:' + v.id) ? 'Resume ' + mmss(posOf('m:' + v.id)) : 'Play'}</button><button class="btn ghost" id="dDl">${svg('dl', 18)}Download</button>`}
+          <button class="btn ghost" id="dFav">${isFavV(v) ? '★ Favorite' : '☆ Add to favorites'}</button>
+        </div></div></div>`;
+  }
+  function bindDetail(v) {
+    if ($('dPlay')) $('dPlay').onclick = () => playMovie(v);
+    if ($('dDl')) $('dDl').onclick = () => dlMovie(v);
+    if ($('dOpen')) $('dOpen').onclick = () => openShow(v);
+    if ($('dFav')) $('dFav').onclick = () => { toggleFavV(v); if (P.detail) page.render(); };
+  }
+  function drawDetail() {
+    const d = $('vdDetail'); if (!d) return;
+    const v = P.items[P.sel];
+    d.innerHTML = v ? detailHtml(v) : '<div class="center">Pick a title to see it here.</div>';
+    if (v) bindDetail(v);
+  }
+  function drawKeys() {
+    const v = P.items[P.sel];
+    const b = $('v-page').querySelector('[data-k="2"]');
+    if (b && v) b.lastChild.textContent = isFavV(v) ? 'UNFAVORITE' : 'FAVORITE';
+  }
+  function openShow(v) { markRecent(v); PAGE = showPage(v, page); page.child = PAGE; PAGE.render(); }
+  const sec = series ? 'shows' : 'movies';
+  async function vodFolders() { const f = await visibleFolders(sec); return [...SPECIAL, ...(f.length ? f : [{ id: '*', title: 'All' }])]; }
+  async function pickFolder() {
+    const id = await folderPicker(label + ' · VIEW', P.folders, P.folder, sec);
+    if (id === '__edit__') { if (await folderManager(sec)) { P.folders = await vodFolders(); P.folder === null ? page.render() : 0; } return pickFolder(); }
+    if (id) openFolder(id);
+  }
+  function toggleSort() { P.byName = !P.byName; P.oldest = false; toast(P.byName ? 'Sorted A–Z' : 'Latest first'); openFolder(P.folder || P.folders[2].id); }
+  // VIEW: what to show (all / favorites / continue watching) and in what order.
+  async function viewMenu() {
+    const cur = P.byName ? 'name' : P.oldest ? 'old' : 'new';
+    const opts = [
+      { id: 'all', title: 'View all · pick a folder' },
+      { id: 'fav', title: '★ View favorites' },
+      { id: 'recent', title: '▶ Continue watching' },
+      ...(series ? [{ id: 'feps', title: '★ Favorite episodes' }] : []),
+      { id: 'new', title: (cur === 'new' ? '✓ ' : '') + 'Latest first' },
+      { id: 'old', title: (cur === 'old' ? '✓ ' : '') + 'Oldest first' },
+      { id: 'name', title: (cur === 'name' ? '✓ ' : '') + 'A to Z' },
+    ];
+    const id = await folderPicker(label + ' · VIEW', opts, ['fav', 'recent', 'feps'].includes(P.folder) ? P.folder : 'all');
+    if (!id) return;
+    if (id === 'all') return pickFolder();
+    if (id === 'fav' || id === 'recent' || id === 'feps') return openFolder(id);
+    P.byName = id === 'name'; P.oldest = id === 'old';
+    toast({ new: 'Latest first', old: 'Oldest first', name: 'Sorted A to Z' }[id]);
+    openFolder(P.folder || P.folders[2].id);
+  }
+  function yellow() { const v = P.items[P.sel]; if (!v) return toast('Pick a title first'); toggleFavV(v); }
+  async function search() { const v = await searchBox(series ? 'Show name' : 'Movie name', P.search); if (v === null) return; P.search = v; openFolder(P.folder || P.folders[2].id); }
+  const page = {
+    render() {
+      PAGE = page;
+      if (P.folder === null) {
+        scaffold([label], `<div class="list" style="padding:4px 14px">${P.folders.length ? P.folders.map((f, i) => `<button class="gl big" data-f="${i}"><span class="t">${esc(f.title.toUpperCase())}</span></button>`).join('') + EDIT_ROW : '<div class="spin"></div>'}</div>`);
+        $('pgbody').querySelectorAll('[data-f]').forEach((b) => b.onclick = () => openFolder(P.folders[+b.dataset.f].id));
+        if ($('fEdit')) $('fEdit').onclick = async () => { if (await folderManager(sec)) { P.folders = await vodFolders(); page.render(); } };
+        return;
+      }
+      const path = [label, folderName().toUpperCase()];
+      if (tv()) {
+        path.push(P.byName ? 'A–Z' : P.oldest ? 'OLDEST' : 'LATEST'); if (P.search) path.push('SEARCH: ' + P.search.toUpperCase());
+        scaffold(path, `<button class="side l" id="vdFolders"><span>FOLDERS</span></button>
+          <div style="width:500px;margin-left:14px;display:flex;flex-direction:column;min-height:0"><div class="list" id="vdList"></div><div class="foot" id="vdFoot"></div></div>
+          <div id="vdDetail" style="flex:1;min-width:0;margin:0 24px 0 22px;overflow:auto"></div>`,
+          [['VIEW', viewMenu], [P.byName ? 'LATEST' : 'A–Z', toggleSort], ['FAVORITE', yellow], ['SEARCH', search]]);
+        $('vdFolders').onclick = pickFolder;
+        drawList(); drawDetail(); drawKeys();
+      } else if (P.detail) {
+        scaffold([label, P.detail.name.toUpperCase()], `<div style="flex:1;overflow:auto;padding:8px 14px">${detailHtml(P.detail)}</div>`);
+        bindDetail(P.detail);
+        return;
+      } else {
+        scaffold(path, `<div style="flex:1;display:flex;flex-direction:column;min-height:0;padding:4px 12px 0">
+          <div style="display:flex;gap:10px"><button class="pb" id="vdFolders">◄&nbsp; Folders</button><button class="pb" id="vdSort">${svg('sort', 22)}${P.byName ? 'A–Z' : 'Newest'}</button></div>
+          <div style="position:relative;margin-top:10px"><input class="field" id="vdSearch" placeholder="${series ? 'Search shows' : 'Search movies'}" value="${esc(P.search)}" style="padding-left:44px;border-radius:12px;background:#0C3A70;border:1.5px solid rgba(143,182,238,.6)"><span style="position:absolute;left:14px;top:13px" class="mu">${svg('search', 22)}</span></div>
+          <div class="list" id="vdList" style="margin-top:8px"></div><div class="foot" id="vdFoot"></div></div>`);
+        $('vdFolders').onclick = pickFolder; $('vdSort').onclick = toggleSort;
+        let t; $('vdSearch').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { P.search = e.target.value.trim(); openFolder(P.folder || P.folders[2].id); }, 600); };
+        $('vdSearch').onkeydown = (e) => e.stopPropagation();
+        drawList();
+      }
+      $('vdList') && $('vdList').addEventListener('scroll', (e) => { const l = e.target; if (l.scrollTop + l.clientHeight > l.scrollHeight - 700) more(); });
+    },
+    key(e) {
+      if (P.folder === null || !tv()) return false;
+      const k = e.key;
+      if (k === 'ArrowDown') select(Math.min(P.items.length - 1, P.sel + 1));
+      else if (k === 'ArrowUp') select(Math.max(0, P.sel - 1));
+      else if (k === 'PageDown') select(Math.min(P.items.length - 1, P.sel + 10));
+      else if (k === 'PageUp') select(Math.max(0, P.sel - 10));
+      else if (k === 'Enter') { const v = P.items[P.sel]; if (v) isShow(v) ? openShow(v) : playMovie(v); }
+      else if (k === 'ArrowLeft') pickFolder();
+      else return false;
+      return true;
+    },
+    colour: [() => viewMenu(), () => toggleSort(), () => yellow(), () => search()],
+    back() { if (!tv() && P.detail) { P.detail = null; page.render(); return true; } if (P.folder !== null && !tv() && !startFolder) { P.folder = null; page.render(); return true; } return false; },
+  };
+  vodFolders().then((f) => {
+    P.folders = f;
+    const start = startFolder || (tv() ? P.folders[2].id : null);
+    if (start) openFolder(start); else page.render();
+  });
+  return page;
+}
+
+// ------------------------------------------------------------- one show
+function showPage(show, parent) {
+  const S = { seasons: null, err: '', sel: 0, ep: 0 };
+  const sn = (s, i) => { const m = /(\d+)/.exec(s.name); return m ? +m[1] : i + 1; };
+  const total = () => (S.seasons || []).reduce((a, s) => a + (s.episodes || []).length, 0);
+  // Seasons whose episodes aren't loaded yet are fetched when needed.
+  const loading = {};
+  function ensure(i) {
+    const s = S.seasons[i];
+    if (s.episodes) return Promise.resolve(s);
+    if (!loading[i]) loading[i] = api(`/api/episodes?id=${encodeURIComponent(show.id)}&sid=${encodeURIComponent(s.id)}`)
+      .then((r) => { s.episodes = r.episodes; s.titles = r.titles; if (PAGE === page && S.sel === i) page.render(); return s; })
+      .catch((e) => { delete loading[i]; throw e; });
+    return loading[i];
+  }
+  const pick = (i) => { S.sel = i; S.ep = 0; page.render(); ensure(i).catch((e) => toast(e.message)); };
+  async function pickSeason() {
+    const id = await folderPicker(show.name.toUpperCase() + ' · SEASONS', S.seasons.map((x, i) => ({ id: String(i), title: `Season ${sn(x, i)}` + (x.episodes ? ` · ${x.episodes.length} episodes` : '') })), String(S.sel));
+    if (id !== null && id !== undefined && id !== '') pick(+id);
+  }
+  const scmd = (s) => s.cmd && s.cmd !== 'null' ? s.cmd : '';
+  const epApi = (s, ep) => `/api/vod_url?cmd=${encodeURIComponent(scmd(s))}&ep=${ep}&id=${encodeURIComponent(show.id)}&sid=${encodeURIComponent(s.id)}&direct=${show.direct ? 1 : 0}`;
+  const queue = (s, i, ep) => api('/api/download', { id: `ep:${show.id}:${s.id}:${ep}`, title: `S${sn(s, i)} E${ep}`, group: show.name, cmd: scmd(s), ep, direct: show.direct, movie_id: show.id, season_id: s.id }).then((r) => r.added);
+  async function dlEp() { const s = S.seasons[S.sel]; if (!s.episodes) return; const ep = s.episodes[S.ep]; try { await queue(s, S.sel, ep); toast(`Downloading S${sn(s, S.sel)} E${ep}`); } catch (e) { toast(e.message); } }
+  async function dlSeason() { let s; try { s = await ensure(S.sel); } catch (e) { return toast(e.message); } let n = 0; for (const ep of s.episodes) if (await queue(s, S.sel, ep)) n++; toast(n ? `Downloading ${n} episodes. See Downloads.` : 'This season is already in your downloads.'); }
+  async function dlAll() {
+    toast('Getting every season ready…');
+    try { for (let i = 0; i < S.seasons.length; i++) await ensure(i); } catch (e) { return toast(e.message); }
+    if (!confirm(`Download all seasons?\n\nThis adds ${total()} episodes to your downloads. They download a couple at a time. Keep SimpleTV running.`)) return;
+    let n = 0; for (let i = 0; i < S.seasons.length; i++) for (const ep of S.seasons[i].episodes) if (await queue(S.seasons[i], i, ep)) n++;
+    toast(n ? `Downloading ${n} episodes. See Downloads.` : 'Everything is already in your downloads.');
+  }
+  // Remembers your place in each show: which episode, and whether you finished it.
+  const memKey = 'show:' + show.id;
+  const mem = () => store.get(memKey, null);
+  async function nextAfter(si, ei) {
+    const s = S.seasons[si];
+    if (s.episodes && ei + 1 < s.episodes.length) return [si, ei + 1];
+    for (let i = si + 1; i < S.seasons.length; i++) { try { const x = await ensure(i); if (x.episodes && x.episodes.length) return [i, 0]; } catch (e) { return null; } }
+    return null;
+  }
+  const label = (si, ei) => { const s = S.seasons[si]; return `S${sn(s, si)} E${s.episodes[ei]}`; };
+  async function playAt(si, ei) {
+    const s = await ensure(si).catch(() => null); if (!s || !s.episodes || !s.episodes[ei]) return;
+    S.sel = si; S.ep = ei; if (PAGE === page) page.render();
+    const ep = s.episodes[ei];
+    store.set(memKey, { sid: s.id, ep, done: false });
+    const nx = await nextAfter(si, ei);
+    playVod(`${show.name} · ${label(si, ei)}`, epApi(s, ep), {
+      key: `e:${show.id}:${s.id}:${ep}`,
+      onProgress: (t, d) => { if (d && t / d > 0.93) store.set(memKey, { sid: s.id, ep, done: true }); },
+      next: nx ? () => playAt(nx[0], nx[1]) : null,
+      nextTitle: nx ? `${show.name} · ${label(nx[0], nx[1])}` : '',
+    });
+  }
+  const play = () => playAt(S.sel, S.ep);
+  const favShows = () => store.get('favShows', []);
+  const showFav = () => favShows().some((x) => x.id === show.id);
+  function toggleShowFav() {
+    const had = showFav();
+    store.set('favShows', had ? favShows().filter((x) => x.id !== show.id) : [{ id: show.id, name: show.name, cmd: show.cmd, poster: show.poster, year: show.year, description: show.description, series: true, direct: show.direct }, ...favShows()]);
+    toast(had ? `Removed "${show.name}" from favorites` : `★ Added "${show.name}" to favorites`); page.render();
+  }
+  function favEp() {
+    const s = S.seasons[S.sel]; if (!s || !s.episodes) return; const ep = s.episodes[S.ep];
+    const id = favEpId(show.id, s.id, ep), had = isFavEp(show.id, s.id, ep);
+    const t = s.titles && s.titles[ep] && !/^\s*(episode|ep\.?|e)?\s*\d+\s*$/i.test(s.titles[ep]) ? ' · ' + s.titles[ep] : '';
+    store.set('favEps', had ? favEps().filter((x) => x.id !== id) : [{ id, name: `${show.name} · S${sn(s, S.sel)} E${ep}${t}`, show: { id: show.id, name: show.name, poster: show.poster, direct: show.direct }, sid: s.id, scmd: scmd(s), ep }, ...favEps()]);
+    toast(had ? 'Removed from favorite episodes' : `★ S${sn(s, S.sel)} E${ep} added to favorite episodes`); page.render();
+  }
+  // Where "continue" should land: the episode after a finished one, or the one you were in.
+  async function resumeSpot() {
+    const m = mem(); if (!m || !S.seasons) return null;
+    const si = S.seasons.findIndex((x) => x.id === m.sid); if (si < 0) return null;
+    const s = await ensure(si).catch(() => null); if (!s || !s.episodes) return null;
+    const ei = Math.max(0, s.episodes.indexOf(m.ep));
+    return m.done ? await nextAfter(si, ei) : [si, ei];
+  }
+  const page = {
+    render() {
+      const keys = S.seasons && S.seasons.length && !phone() ? [['DOWNLOAD EPISODE', dlEp], ['DOWNLOAD SEASON', dlSeason], ['FAVORITE', favEp], ['PLAY', play]] : [];
+      let body;
+      if (!S.seasons) body = S.err ? `<div class="center err">${esc(S.err)}</div>` : '<div class="spin"></div>';
+      else if (!S.seasons.length) body = '<div class="center">Couldn\'t find any episodes for this show.</div>';
+      else {
+        const s = S.seasons[S.sel];
+        body = `<div style="flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;width:100%;box-sizing:border-box;padding:4px ${phone() ? 12 : 28}px 0">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            ${S.cont ? `<button class="btn" id="shCont" style="background:linear-gradient(#f2c14e,#d99a1e);color:#1b1300">▶ Continue ${esc(label(S.cont[0], S.cont[1]))}</button>` : ''}
+            <button class="btn" id="shAll">${svg('dl', 18)}Download all ${S.seasons.length} season${S.seasons.length === 1 ? '' : 's'}</button>
+            <button class="btn ghost" id="shSeason">${svg('dl', 18)}Download season</button>
+            <button class="btn ghost" id="shFav">${showFav() ? '★ Favorite show' : '☆ Favorite show'}</button></div>
+          <div style="display:flex;gap:8px;align-items:center;margin:12px 0 6px;flex:none">
+            <button class="gl" id="shPrev" style="width:56px;flex:none;justify-content:center;${S.sel ? '' : 'opacity:.35'}" aria-label="Previous season"><span class="t" style="text-align:center">◄</span></button>
+            <button class="gl on" id="shPick" style="width:280px;flex:none;justify-content:center"><span class="t" style="text-align:center">SEASON ${sn(s, S.sel)} ▾<span style="opacity:.6;font-weight:500"> &nbsp;of ${S.seasons.length}</span></span></button>
+            <button class="gl" id="shNext" style="width:56px;flex:none;justify-content:center;${S.sel < S.seasons.length - 1 ? '' : 'opacity:.35'}" aria-label="Next season"><span class="t" style="text-align:center">►</span></button>
+          </div>
+          <div style="font-weight:700;letter-spacing:.5px;margin:6px 2px">SEASON ${sn(s, S.sel)}${s.episodes ? ` · ${s.episodes.length} EPISODES` : ' · LOADING EPISODES…'}</div>
+          <div class="list" id="shList">${!s.episodes ? '<div class="spin"></div>' : s.episodes.map((ep, j) => `<div class="gl ${j === S.ep ? 'on' : ''}" data-e="${j}" style="height:46px"><span class="n">E${ep}</span><span class="t">${isFavEp(show.id, s.id, ep) ? '<span style="color:var(--gold)">★ </span>' : ''}EPISODE ${ep}${s.titles && s.titles[ep] && !/^\s*(episode|ep\.?|e)?\s*\d+\s*$/i.test(s.titles[ep]) ? ' · ' + esc(s.titles[ep].toUpperCase()) : ''}</span><button data-d="${j}" aria-label="Download episode ${ep}" style="border:none;background:none;color:inherit;width:46px;height:46px">${svg('dl', 20)}</button></div>`).join('')}</div></div>`;
+      }
+      scaffold(['TV SHOWS', show.name.toUpperCase()], body, keys);
+      if (!S.seasons || !S.seasons.length) return;
+      $('shAll').onclick = dlAll; $('shSeason').onclick = dlSeason; $('shFav').onclick = toggleShowFav;
+      if ($('shCont')) $('shCont').onclick = () => playAt(S.cont[0], S.cont[1]);
+      $('shPrev').onclick = () => { if (S.sel > 0) pick(S.sel - 1); };
+      $('shNext').onclick = () => { if (S.sel < S.seasons.length - 1) pick(S.sel + 1); };
+      $('shPick').onclick = pickSeason;
+      $('shList').querySelectorAll('[data-e]').forEach((b) => b.onclick = (e) => { if (e.target.closest('[data-d]')) return; S.ep = +b.dataset.e; play(); });
+      $('shList').querySelectorAll('[data-d]').forEach((b) => b.onclick = () => { S.ep = +b.dataset.d; dlEp(); });
+      const on = $('shList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+    },
+    key(e) {
+      if (!S.seasons || !S.seasons.length) return false;
+      const s = S.seasons[S.sel];
+      if (e.key === 'ArrowDown') { if (s.episodes) { S.ep = Math.min(s.episodes.length - 1, S.ep + 1); page.render(); } }
+      else if (e.key === 'ArrowUp') { S.ep = Math.max(0, S.ep - 1); page.render(); }
+      else if (e.key === 'ArrowRight') pick(Math.min(S.seasons.length - 1, S.sel + 1));
+      else if (e.key === 'ArrowLeft') pick(Math.max(0, S.sel - 1));
+      else if (e.key === 'Enter') play();
+      else return false;
+      return true;
+    },
+    colour: [() => dlEp(), () => dlSeason(), () => favEp(), () => play()],
+    back() { PAGE = parent; parent.render(); return true; },
+  };
+  api(`/api/seasons?id=${encodeURIComponent(show.id)}&cmd=${encodeURIComponent(show.cmd)}&direct=${show.direct ? 1 : 0}&lazy=1`)
+    .then(async (s) => {
+      S.seasons = s; if (PAGE === page) page.render();
+      if (s.length && !s[0].episodes) ensure(0).catch(() => {});
+      // Open on your next episode.
+      const spot = await resumeSpot().catch(() => null);
+      if (spot) { S.cont = spot; S.sel = spot[0]; S.ep = spot[1]; if (PAGE === page) page.render(); }
+    })
+    .catch((e) => { S.err = e.message; if (PAGE === page) page.render(); });
+  return page;
+}
+
+// ============================================================ downloads
+const size = (b) => { if (!b) return ''; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i >= 2 ? 1 : 0) + ' ' + u[i]; };
+function downloadsPage() {
+  let timer;
+  const page = {
+    async render() {
+      if (!$('dlBody')) scaffold(['DOWNLOADS'], `<div class="list" id="dlBody" style="padding:4px 24px 16px"><div class="spin"></div></div>`);
+      let list; try { list = await api('/api/downloads'); } catch (e) { return; }
+      if (PAGE !== page || !$('dlBody')) return;
+      const groups = {}; list.forEach((t) => (groups[t.group] = groups[t.group] || []).push(t));
+      const act = list.filter((t) => t.status === 'queued' || t.status === 'downloading').length;
+      $('dlBody').innerHTML = `<div class="mu" style="margin:4px 0 10px">Saved to ${esc(STATE.folder)}.${act ? ` ${act} in progress.` : ''} Keep SimpleTV running while downloads run.</div>` +
+        (!list.length ? '<div class="center">Nothing downloaded yet.<br>Open a movie or show and choose Download.</div>' : '') +
+        Object.entries(groups).map(([g, ts]) => `<div style="font-weight:700;letter-spacing:1px;margin:16px 2px 6px">${esc(g.toUpperCase())}</div>` + ts.map((t) => {
+          const pct = t.total ? t.received / t.total : null;
+          const sub = { queued: 'Waiting…', downloading: pct != null ? `${Math.round(pct * 100)}% · ${size(t.received)} of ${size(t.total)}` : size(t.received), done: 'Ready to watch', failed: t.error, cancelled: 'Cancelled' }[t.status];
+          const acts = { queued: [['cancel', 'x']], downloading: [['cancel', 'x']], done: [['remove', 'trash']], failed: [['retry', 'retry'], ['remove', 'x']], cancelled: [['retry', 'retry'], ['remove', 'x']] }[t.status];
+          return `<div class="gl" style="height:58px;cursor:default">${t.status === 'done' ? `<button data-watch="${esc(t.id)}" data-t="${esc(g + ' · ' + t.title)}" data-ext="${esc(t.ext || '')}" style="border:none;background:none;color:#fff;width:50px;height:58px" aria-label="Watch">${svg('play', 22)}</button>` : `<span style="width:50px;display:flex;justify-content:center">${svg('dl', 20)}</span>`}
+            <span class="t">${esc(t.title)}<span class="s" style="${t.status === 'failed' ? 'color:#FF9A9A' : ''}">${esc(sub)}</span>${t.status === 'downloading' ? `<span style="display:block;height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:4px"><span style="display:block;height:4px;width:${pct != null ? pct * 100 : 30}%;background:#fff;border-radius:2px"></span></span>` : ''}</span>
+            ${acts.map(([a, ic]) => `<button data-act="${a}" data-id="${esc(t.id)}" style="border:none;background:none;color:#fff;width:46px;height:58px" title="${a}">${svg(ic, 20)}</button>`).join('')}</div>`;
+        }).join('')).join('');
+      $('dlBody').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => { await api('/api/download_action', { action: b.dataset.act, id: b.dataset.id }); page.render(); });
+      $('dlBody').querySelectorAll('[data-watch]').forEach((b) => b.onclick = () => playFile(b.dataset.t, '/file?id=' + encodeURIComponent(b.dataset.watch), 'x' + (b.dataset.ext || '')));
+      clearTimeout(timer); timer = setTimeout(() => { if (PAGE === page && VIEW === 'v-page') page.render(); }, 1500);
+    },
+    back() { clearTimeout(timer); return false; },
+  };
+  return page;
+}
+
+// ============================================================= settings
+function settingsPage() {
+  const NAMES = { android: 'Android', windows: 'Windows', macos: 'Mac', linux: 'Linux', web: 'Web' };
+  const page = {
+    render() {
+      scaffold(['SETTINGS'], `<div class="list" style="padding:4px 24px 20px"><div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
+        <div class="panel">${STATE.kind === 'xtream' ? `<div class="label">SIGNED IN WITH USERNAME + PASSWORD</div><div style="font-size:20px;font-weight:700;color:var(--gold);margin:6px 0 12px">${esc(STATE.xt_user)}</div>
+          <div class="label">SERVER LINK</div><div style="word-break:break-all;margin:6px 0 14px">${esc(STATE.xt_url)}</div>` : `<div class="label">DEVICE ID</div><div style="font-size:22px;font-weight:700;color:var(--gold);margin:6px 0 12px">${esc(STATE.mac)}</div>
+          <div class="label">PROVIDER LINK</div><div style="word-break:break-all;margin:6px 0 14px">${esc(STATE.portal)}</div>`}
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="sCopy">Copy device ID</button><button class="btn" id="sChange">Change provider or ID</button></div>
+          <div class="mu" style="margin-top:12px">Downloads are saved in ${esc(STATE.folder)}</div>
+          <div style="margin-top:14px"><button class="btn ghost" id="sQuit">Quit SimpleTV</button></div></div>
+        <div class="panel"><b>Hide or show folders</b><div class="mu" style="margin:4px 0 12px">Pick the folders you want to see. Hidden folders stay hidden on the home screen and in the folder lists.</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">${Object.entries(SECS).map(([k, v]) => `<button class="btn ghost" data-hide="${k}">${{ live: 'Live TV', movies: 'Movies', shows: 'TV Shows' }[k]}${hiddenOf(k).size ? ` · ${hiddenOf(k).size} hidden` : ''}</button>`).join('')}</div></div>
+        <div class="panel"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><div class="label">THIS VERSION</div><div style="font-size:20px;font-weight:700;margin-top:4px">${STATE.build ? '1.0.' + STATE.build : '1.0 (test copy)'}</div></div><button class="btn" id="uCheck">Check for updates</button></div>
+          <div id="uResult" class="mu" style="margin-top:10px"></div>
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(143,182,238,.3)">
+            <div style="font-weight:700">Install an update file</div>
+            <div class="mu" style="margin:4px 0 10px">Got a new SimpleTV update file? Pick it here. SimpleTV updates itself and restarts.</div>
+            <input type="file" id="uFile" accept=".py,text/x-python" class="hidden">
+            <button class="btn" id="uPick">Choose update file…</button>
+            <div id="uFileResult" class="mu" style="margin-top:10px"></div></div></div>
+        <div class="panel"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><b>Problem log</b><div class="mu">What your provider answered recently. Send a photo of this to Claude if something doesn't work.</div></div><button class="btn ghost" id="logRefresh">Refresh</button></div>
+          <pre id="logBox" style="margin:12px 0 0;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:12px;background:#061C40;border-radius:8px;padding:10px;color:#D6E2F5">…</pre></div>
+        <div class="panel"><label style="display:flex;align-items:center;gap:14px;cursor:pointer"><input type="checkbox" id="uShare" style="width:22px;height:22px;accent-color:#4D8BE0">
+          <span><b>Share updates with my home</b><br><span class="mu">This computer downloads each new version once. Phones, TV boxes and other computers on the same Wi-Fi update from it.</span></span></label>
+          <div style="margin-top:14px"><label class="label" for="uRepo">YOUR GITHUB REPOSITORY</label><div style="display:flex;gap:10px;margin-top:8px"><input class="field" id="uRepo" placeholder="yourname/simpletv" style="flex:3"><button class="btn ghost" id="uRepoSave" style="flex:1">Save</button></div></div>
+          <div id="uShareInfo" class="mu" style="line-height:1.5;margin-top:12px"></div></div>
+      </div></div>`);
+      $('pgbody').querySelectorAll('[data-hide]').forEach((b) => b.onclick = async () => { if (await folderManager(b.dataset.hide)) page.render(); });
+      $('sCopy').onclick = () => { navigator.clipboard?.writeText(STATE.mac); toast('Device ID copied'); };
+      $('sChange').onclick = () => { FOLDERS = {}; showSetup(); };
+      $('sQuit').onclick = async () => { if (!confirm('Close SimpleTV? (Downloads in progress will stop.)')) return; try { await api('/api/quit', {}); } catch (e) {} stopLive(); document.body.innerHTML = '<div style="padding:60px;text-align:center;font-family:sans-serif;color:#fff">SimpleTV is closed. You can close this tab.<br><br>Double-click SimpleTV to open it again.</div>'; };
+      $('uRepo').onkeydown = (e) => e.stopPropagation();
+      const loadLog = async () => { try { const d = await api('/api/log'); $('logBox').textContent = d.lines.length ? d.lines.join('\n') : 'Nothing logged yet. That means your provider answered every request normally.'; } catch (e) {} };
+      $('logRefresh').onclick = loadLog; loadLog();
+      $('uPick').onclick = () => $('uFile').click();
+      $('uFile').onchange = async () => {
+        const f = $('uFile').files[0]; if (!f) return;
+        const out = $('uFileResult'); out.textContent = 'Installing ' + f.name + '…';
+        try {
+          const r = await fetch('/api/update_upload', { method: 'POST', body: await f.arrayBuffer() });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || d.error) throw new Error(d.error || 'Error ' + r.status);
+          out.textContent = 'Installed. Restarting…';
+          stopLive();
+          const t0 = Date.now();
+          const poll = async () => {
+            try { const s = await api('/api/state'); if (s.build === d.build) return location.reload(); } catch (e) {}
+            if (Date.now() - t0 < 30000) setTimeout(poll, 1000); else out.textContent = 'Updated. Close SimpleTV and open it again.';
+          };
+          setTimeout(poll, 1500);
+        } catch (e) { out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+        $('uFile').value = '';
+      };
+      const info = async () => {
+        let d; try { d = await api('/api/update_info'); } catch (e) { return; }
+        if (!$('uRepo')) return;
+        $('uRepo').value = d.repo || ''; $('uShare').checked = d.share;
+        const shared = Object.entries(d.shared || {}).filter(([, b]) => b != null).map(([p, b]) => `${NAMES[p] || p} 1.0.${b}`).join(' · ');
+        $('uShareInfo').innerHTML = d.share ? `Sharing at <b style="color:#fff">${esc(d.ip)}:${d.port}</b>. ${d.status ? esc(d.status) : (shared ? 'Ready to share: ' + esc(shared) + '.' : 'Nothing downloaded yet.')}
+          <div style="margin-top:10px"><button class="btn ghost" id="uRefresh">Get latest from GitHub now</button></div><div style="margin-top:8px">Keep SimpleTV running here so the others can find it. It checks GitHub every 6 hours.</div>` : 'Off. Turn it on for the computer that stays on most.';
+        if ($('uRefresh')) $('uRefresh').onclick = async () => { $('uRefresh').disabled = true; $('uRefresh').textContent = 'Downloading…'; try { const r = await api('/api/share_refresh', {}); toast(r.downloaded ? `Got version 1.0.${r.build}.` : `Already have the latest (1.0.${r.build}).`); } catch (e) { toast(e.message); } info(); };
+      };
+      $('uShare').onchange = async (e) => { try { await api('/api/update_settings', { share: e.target.checked }); toast(e.target.checked ? 'Sharing updates with your home' : 'Stopped sharing'); } catch (err) { e.target.checked = false; toast(err.message); } info(); };
+      $('uRepoSave').onclick = async () => { try { await api('/api/update_settings', { repo: $('uRepo').value }); toast('Saved'); } catch (e) { toast(e.message); } info(); };
+      $('uCheck').onclick = async () => {
+        const b = $('uCheck'); b.disabled = true; b.textContent = 'Checking…'; $('uResult').textContent = 'Looking at home and on GitHub…';
+        try {
+          const r = await api('/api/update_check', {});
+          if (!r.update) $('uResult').textContent = "You're on the latest version.";
+          else {
+            const u = r.update;
+            $('uResult').innerHTML = `<div style="color:#fff;margin-bottom:10px">Version 1.0.${u.build} is ready (from ${esc(u.source === 'home' ? 'your home: ' + u.from : 'GitHub')}).</div><button class="btn" id="uApply">Update now</button>`;
+            $('uApply').onclick = async () => {
+              $('uApply').disabled = true; $('uApply').textContent = 'Updating…';
+              try {
+                await api('/api/update_apply', { url: u.url, sha256: u.sha256 });
+                $('uResult').textContent = 'Installing and restarting…';
+                const t0 = Date.now();
+                const poll = async () => { try { const s = await api('/api/state'); if (s.build === u.build) return location.reload(); } catch (e) {} if (Date.now() - t0 < 30000) setTimeout(poll, 1000); else $('uResult').textContent = 'Updated. Close SimpleTV and open it again.'; };
+                setTimeout(poll, 1500);
+              } catch (e) { $('uResult').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+            };
+          }
+        } catch (e) { $('uResult').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+        if ($('uCheck')) { $('uCheck').disabled = false; $('uCheck').textContent = 'Check for updates'; }
+      };
+      info();
+    },
+  };
+  return page;
+}
+
+// ============================================================== keyboard
+const COLOUR = { F1: 0, F2: 1, F3: 2, F4: 3, ColorF0Red: 0, ColorF1Green: 1, ColorF2Yellow: 2, ColorF3Blue: 3 };
 document.addEventListener('keydown', (e) => {
-  if ($('player').classList.contains('hidden')) { if (e.key === 'Escape') $('sheet').classList.add('hidden'); return; }
-  if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); closePlayer(); }
-  else if (P.channels && (e.key === 'ArrowUp' || e.key === 'PageUp')) { e.preventDefault(); zap(-1); }
-  else if (P.channels && (e.key === 'ArrowDown' || e.key === 'PageDown')) { e.preventDefault(); zap(1); }
-  else if (e.key === 'f') { document.fullscreenElement ? document.exitFullscreen() : $('player').requestFullscreen().catch(() => {}); }
-  else showOverlay();
+  if (!$('player').classList.contains('hidden')) {
+    if (['Escape', 'Backspace', 'GoBack', 'BrowserBack'].includes(e.key)) { e.preventDefault(); closePlayer(); }
+    else if (PL.live && (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'ChannelUp')) { e.preventDefault(); zap(-1); }
+    else if (PL.live && (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ChannelDown')) { e.preventDefault(); zap(1); }
+    else if (e.key === 'f') { document.fullscreenElement ? document.exitFullscreen() : $('player').requestFullscreen().catch(() => {}); }
+    else showOverlay();
+    return;
+  }
+  if (MODAL) { if (MODAL(e)) e.preventDefault(); return; }
+  if (VIEW === 'v-setup') return;
+  if (VIEW === 'v-home') {
+    const k = e.key;
+    if (k === 'ArrowLeft') moveTile(-1); else if (k === 'ArrowRight') moveTile(1);
+    else if (k === 'ArrowUp') moveFolder(-1); else if (k === 'ArrowDown') moveFolder(1);
+    else if (k === 'Enter' || k === ' ') openTile(); else return;
+    e.preventDefault(); return;
+  }
+  if (VIEW === 'v-page') {
+    if (['Escape', 'Backspace', 'GoBack', 'BrowserBack'].includes(e.key)) { e.preventDefault(); goBack(); return; }
+    if (e.key in COLOUR && PAGE && PAGE.colour) { e.preventDefault(); const f = PAGE.colour[COLOUR[e.key]]; if (f) f(); return; }
+    if (PAGE && PAGE.key && PAGE.key(e)) e.preventDefault();
+  }
 });
 
-// ------------------------------------------------------------------ start
+// ================================================================ start
 (async () => {
-  try { STATE = await api('/api/state'); } catch (e) { document.body.innerHTML = '<div class="center">Start SimpleTV with: python3 simpletv_web.py</div>'; return; }
-  if (STATE.portal) showApp(); else showSetup();
-  // Quiet check when the app opens.
+  fit(); lastPhone = phone();
+  try { STATE = await api('/api/state'); } catch (e) { document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif">Start SimpleTV by double-clicking it (or run: python3 simpletv_web.py)</div>'; return; }
+  if (STATE.ready || STATE.portal) showHome(); else showSetup();
   api('/api/update_check', {}).then((r) => { if (r.update) toast(`Update available (1.0.${r.update.build}). Open Settings to install it.`); }).catch(() => {});
 })();
 </script>
