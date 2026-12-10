@@ -599,23 +599,19 @@ const qName = (l) => (l.width || l.height) ? resName(l.width, l.height) : l.bitr
 function playerVideo() { return $('pvideo').classList.contains('hidden') ? liveVideo : $('pvideo'); }
 function qualityReady() {
   const b = $('pq');
-  if ($('player').classList.contains('hidden')) { b.classList.add('hidden'); return; }
-  const h = playerHls(), v = playerVideo();
-  const now = resName(v.videoWidth, v.videoHeight);
-  if (h && h.levels && h.levels.length > 1) {
-    const max = h.levels.reduce((a, l) => (l.width || l.height || 0) > (a.width || a.height || 0) ? l : a, h.levels[0]);
-    b.textContent = (h.autoLevelEnabled ? 'Auto' : qName(h.levels[h.currentLevel] || max)) + (now ? ' · ' + now : '') + ' ▾';
-    b.title = 'Best available: ' + qName(max);
-    b.disabled = false; b.style.cursor = '';
-  } else if (now) {
-    // One quality only: show what it is, like "1080p · max".
-    b.textContent = now + ' · max'; b.title = 'This is the best quality your provider sends for this video';
-    b.disabled = true; b.style.cursor = 'default';
-  } else { b.classList.add('hidden'); return; }
+  if ($('player').classList.contains('hidden') || PL.live) { b.classList.add('hidden'); return; }
+  const h = playerHls();
+  const multi = h && h.levels && h.levels.length > 1;
+  b.textContent = '⚙ Quality: ' + (multi && !h.autoLevelEnabled ? qName(h.levels[h.currentLevel] || h.levels[0]) : 'Auto');
+  b.disabled = false; b.style.cursor = '';
   b.classList.remove('hidden');
 }
 async function pickQuality() {
-  const h = playerHls(); if (!h || !h.levels || h.levels.length < 2) return;
+  const h = playerHls(), v = playerVideo(), now = resName(v.videoWidth, v.videoHeight);
+  if (!h || !h.levels || h.levels.length < 2) {
+    await folderPicker('VIDEO QUALITY', [{ id: '-1', title: 'Auto' + (now ? ` (now ${now})` : '') }, ...(now ? [{ id: 'only', title: `${now} · the only quality your provider sends for this` }] : [])], '-1');
+    return;
+  }
   const top = Math.max(...h.levels.map((l) => l.width || l.height || 0));
   const opts = [{ id: '-1', title: 'Auto (best for your connection)' }, ...h.levels.map((l, i) => ({ id: String(i), title: qName(l) + ((l.width || l.height || 0) === top ? '  (max)' : '') }))
     .sort((a, b) => (h.levels[+b.id].height || h.levels[+b.id].bitrate) - (h.levels[+a.id].height || h.levels[+a.id].bitrate))];

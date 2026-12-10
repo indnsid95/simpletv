@@ -299,22 +299,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() => _upNext = null);
   }
 
+  /// What the Quality button says: Auto, or the quality you picked.
   String get _qualityLabel {
-    final now = resolutionName(_w, _h);
-    if (_qualities.length > 1) {
-      final auto = _player.state.track.video.id == 'auto';
-      return '${auto ? 'Auto' : (_player.state.track.video.title ?? 'Fixed')}${now.isNotEmpty ? ' · $now' : ''} ▾';
-    }
-    return now.isEmpty ? '' : '$now · max';
+    final t = _player.state.track.video;
+    if (t.id == 'auto' || t.id == 'no' || _qualities.length < 2) return 'Auto';
+    return _trackName(t, _qualities.indexOf(t));
   }
 
+  String _trackName(VideoTrack t, int i) {
+    final title = t.title ?? '';
+    return title.isNotEmpty ? title : 'Quality ${i + 1}';
+  }
+
+  /// Pick the quality: Auto, or any version your provider sends.
   Future<void> _pickQuality() async {
-    if (_qualities.length < 2) return;
-    final id = await showFolderPicker(context, title: 'VIDEO QUALITY', selected: _player.state.track.video.id, folders: [
-      ('auto', 'Auto (best for your connection)'),
-      for (var i = 0; i < _qualities.length; i++) (_qualities[i].id, _qualities[i].title ?? 'Quality ${i + 1}'),
+    _hide?.cancel();
+    final now = resolutionName(_w, _h);
+    final cur = _player.state.track.video.id;
+    final id = await showFolderPicker(context, title: 'VIDEO QUALITY', selected: _qualities.length < 2 || cur == 'auto' ? 'auto' : cur, folders: [
+      ('auto', 'Auto${now.isNotEmpty ? ' (now $now)' : ''}'),
+      if (_qualities.length > 1)
+        for (var i = 0; i < _qualities.length; i++) (_qualities[i].id, _trackName(_qualities[i], i))
+      else if (now.isNotEmpty)
+        ('__only', '$now · the only quality your provider sends for this'),
     ]);
-    if (id == null || !mounted) return;
+    if (mounted) _showOverlay();
+    if (id == null || id == '__only' || !mounted) return;
     await _player.setVideoTrack(id == 'auto' ? VideoTrack.auto() : _qualities.firstWhere((q) => q.id == id));
     if (mounted) setState(() {});
   }
@@ -409,7 +419,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onHover: (_) => _showOverlay(),
           // The layers take the whole screen (otherwise the video only gets
           // the height of the top bar).
-          child: SizedBox.expand(child: Stack(children: [
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _showOverlay(),
+            child: SizedBox.expand(child: Stack(children: [
           Positioned.fill(
             child: LayoutBuilder(
               builder: (context, box) {
@@ -507,9 +520,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           // Top bar: back + title (always for VOD controls area, fades for live)
           AnimatedOpacity(
-            opacity: (_overlay || !_live) ? 1 : 0,
+            opacity: _overlay ? 1 : 0,
             duration: const Duration(milliseconds: 250),
-            child: SafeArea(
+            child: IgnorePointer(
+              ignoring: !_overlay,
+              child: SafeArea(
               child: Container(
                 padding: const EdgeInsets.fromLTRB(4, 4, 16, 24),
                 decoration: const BoxDecoration(
@@ -525,13 +540,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Expanded(
                     child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
                   ),
-                  if (_qualityLabel.isNotEmpty)
+                  if (!_live)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: OutlinedButton(
-                        onPressed: _qualities.length > 1 ? _pickQuality : null,
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white, disabledForegroundColor: Colors.white70, minimumSize: const Size(0, 36)),
-                        child: Text(_qualityLabel),
+                      child: TextButton.icon(
+                        onPressed: _pickQuality,
+                        icon: const Icon(Icons.settings, color: Colors.white, size: 20),
+                        label: Text('Quality: $_qualityLabel', style: const TextStyle(color: Colors.white)),
+                        style: TextButton.styleFrom(backgroundColor: const Color(0x66000000), minimumSize: const Size(0, 38)),
                       ),
                     ),
                   if (_live)
@@ -542,6 +558,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                 ]),
               ),
+            ),
             ),
           ),
           if (_live)
@@ -587,6 +604,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
         ])),
+          ),
         ),
       ),
     );
