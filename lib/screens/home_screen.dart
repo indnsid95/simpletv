@@ -62,11 +62,10 @@ class FolderCache {
 
   /// The folders you see: everything the provider has, minus the hidden ones.
   static Future<List<Genre>> get(Section s) async {
-    final all = await all(s);
+    final every = await all(s);
     final h = Storage.hidden(key(s));
-    if (h.isEmpty) return all;
-    final shown = all.where((g) => !h.contains(g.id)).toList();
-    return shown;
+    if (h.isEmpty) return every;
+    return every.where((g) => !h.contains(g.id)).toList();
   }
 
   /// Every folder the provider has.

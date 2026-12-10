@@ -229,8 +229,14 @@ class _VodScreenState extends State<VodScreen> {
       ('name', '${cur == 'name' ? '✓ ' : ''}A to Z'),
     ]);
     if (id == null || !mounted) return;
-    if (id == 'all') return _pickFolder();
-    if (id == _favId || id == _recId || id == _epsId) return _openFolder(id);
+    if (id == 'all') {
+      await _pickFolder();
+      return;
+    }
+    if (id == _favId || id == _recId || id == _epsId) {
+      _openFolder(id);
+      return;
+    }
     _byName = id == 'name';
     _oldest = id == 'old';
     toast(context, {'new': 'Latest first', 'old': 'Oldest first', 'name': 'Sorted A to Z'}[id]!);
