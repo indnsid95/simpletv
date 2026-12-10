@@ -45,6 +45,10 @@ class Storage {
 
   static bool get isSetUp => kind == 'xtream' ? xtUrl.isNotEmpty : portalUrl.isNotEmpty;
 
+  /// Where downloads go ('' = the app's own folder).
+  static String get downloadDir => _p.getString('downloadDir') ?? '';
+  static Future<void> setDownloadDir(String v) => _p.setString('downloadDir', v);
+
   // Small saved lists and maps (favorites, places in shows, hidden folders…).
   static dynamic getJson(String key, dynamic fallback) {
     final raw = _p.getString('j:$key');

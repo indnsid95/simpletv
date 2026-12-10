@@ -24,6 +24,16 @@ def patch_android():
     if "android.permission.INTERNET" not in s:
         s = s.replace("<application", perms + "    <application", 1)
 
+    # Saving downloads in the phone's Download folder on Android 9 and 10.
+    if "WRITE_EXTERNAL_STORAGE" not in s:
+        s = s.replace(
+            "<application",
+            '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <application',
+            1,
+        )
+    if "requestLegacyExternalStorage" not in s:
+        s = s.replace("<application", '<application\n        android:requestLegacyExternalStorage="true"', 1)
+
     # App name, plain http links, Android TV banner.
     s = re.sub(r'android:label="[^"]*"', 'android:label="SimpleTV"', s, count=1)
     if "usesCleartextTraffic" not in s:

@@ -252,6 +252,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _close() => Navigator.of(context).maybePop(_live ? _idx : null);
 
+  void _skip(int seconds) {
+    final d = _player.state.duration;
+    var to = _player.state.position + Duration(seconds: seconds);
+    if (to < Duration.zero) to = Duration.zero;
+    if (d > Duration.zero && to > d) to = d;
+    _player.seek(to);
+  }
+
   static String _mmss(int t) {
     final h = t ~/ 3600, m = (t ~/ 60) % 60, x = t % 60;
     return '${h > 0 ? '$h:${m.toString().padLeft(2, '0')}' : '$m'}:${x.toString().padLeft(2, '0')}';
@@ -419,11 +427,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   if (!_touch) return video;
                   // Phones and tablets: controls show when the video starts, tap to
                   // show / hide, drag the bar to jump, double-tap a side to skip 10s.
-                  const theme = MaterialVideoControlsThemeData(
+                  // Like the Samsung player: back 10s · big play/pause · forward 10s.
+                  final theme = MaterialVideoControlsThemeData(
                     visibleOnMount: true,
                     seekOnDoubleTap: true,
+                    // Swipe up/down: left side = brightness, right side = volume.
+                    brightnessGesture: true,
+                    volumeGesture: true,
                     seekBarThumbColor: AppColors.gold,
                     seekBarPositionColor: AppColors.gold,
+                    primaryButtonBar: [
+                      const Spacer(flex: 2),
+                      MaterialCustomButton(iconSize: 40, icon: const Icon(Icons.replay_10), onPressed: () => _skip(-10)),
+                      const Spacer(),
+                      MaterialPlayOrPauseButton(iconSize: 64),
+                      const Spacer(),
+                      MaterialCustomButton(iconSize: 40, icon: const Icon(Icons.forward_10), onPressed: () => _skip(10)),
+                      const Spacer(flex: 2),
+                    ],
                   );
                   return MaterialVideoControlsTheme(normal: theme, fullscreen: theme, child: video);
                 }

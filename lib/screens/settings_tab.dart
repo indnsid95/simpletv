@@ -52,6 +52,45 @@ class _SettingsTabState extends State<SettingsTab> {
     _findHome();
   }
 
+  // Where downloads go: the app's storage, the Download folder, a USB stick / SD card, or any folder.
+  Future<void> _pickDownloadPlace() async {
+    final places = await Downloads.places();
+    if (!mounted) return;
+    final current = _folder;
+    final id = await showFolderPicker(context, title: 'DOWNLOAD LOCATION', selected: current, folders: [
+      for (final p in places) (p.$2, p.$1),
+      ('__type__', 'Type a folder…'),
+    ]);
+    if (id == null || !mounted) return;
+    var path = id;
+    if (id == '__type__') {
+      final c = TextEditingController(text: current);
+      final v = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Text('Download folder'),
+          content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: '/storage/XXXX-XXXX/Movies')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Use this folder')),
+          ],
+        ),
+      );
+      if (v == null || v.isEmpty || !mounted) return;
+      path = v;
+    }
+    if (!await Downloads.canWrite(path)) {
+      if (mounted) toast(context, "SimpleTV can't save files there. Pick another place.");
+      return;
+    }
+    final def = (await Downloads.defaultFolder()).path;
+    await Storage.setDownloadDir(path == def ? '' : path);
+    if (!mounted) return;
+    setState(() => _folder = path);
+    toast(context, 'New downloads will be saved in $path');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -139,9 +178,11 @@ class _SettingsTabState extends State<SettingsTab> {
           trailing: IconButton(tooltip: 'Type an address', icon: const Icon(Icons.edit), onPressed: _editHome),
         ),
         ListTile(
-          leading: const Icon(Icons.folder_outlined),
-          title: const Text('Downloads are saved in'),
+          leading: const Icon(Icons.folder_open),
+          title: const Text('Download location'),
           subtitle: Text(_folder.isEmpty ? '…' : _folder),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _pickDownloadPlace,
         ),
       ]),
     ]);

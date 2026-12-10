@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'portal.dart';
+import 'storage.dart';
 
 enum DlStatus { queued, downloading, done, failed, cancelled }
 
@@ -135,7 +136,54 @@ class Downloads extends ChangeNotifier {
     }
   }
 
+  /// The chosen download folder, or the app's own folder if it can't be used.
   static Future<Directory> folder() async {
+    final chosen = Storage.downloadDir;
+    if (chosen.isNotEmpty && await canWrite(chosen)) return Directory(chosen);
+    return defaultFolder();
+  }
+
+  /// True if files can be saved in [path] (it's made if missing).
+  static Future<bool> canWrite(String path) async {
+    try {
+      final d = Directory(path);
+      if (!d.existsSync()) d.createSync(recursive: true);
+      final f = File('${d.path}${Platform.pathSeparator}.simpletv-test');
+      await f.writeAsString('ok');
+      await f.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Places downloads can go on this device: (name, folder).
+  static Future<List<(String, String)>> places() async {
+    final out = <(String, String)>[];
+    final sep = Platform.pathSeparator;
+    final def = await defaultFolder();
+    out.add(('This device (app storage)', def.path));
+    if (Platform.isAndroid) {
+      out.add(("Phone's Download folder", '/storage/emulated/0/Download/SimpleTV'));
+      try {
+        // Every storage: the first is the phone itself, the others are SD cards / USB sticks.
+        final all = await getExternalStorageDirectories() ?? const <Directory>[];
+        for (var i = 1; i < all.length; i++) {
+          final parts = all[i].path.split('/');
+          final volume = parts.length > 2 ? parts[2] : 'drive $i';
+          out.add(('USB stick / SD card ($volume)', '${all[i].path}${sep}SimpleTV'));
+        }
+      } catch (_) {}
+    } else {
+      try {
+        final docs = await getApplicationDocumentsDirectory();
+        out.add(('Documents folder', '${docs.path}${sep}SimpleTV'));
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  static Future<Directory> defaultFolder() async {
     Directory? base;
     try {
       if (Platform.isAndroid) {
