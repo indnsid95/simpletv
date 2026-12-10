@@ -105,16 +105,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool get _live => widget.channels != null;
   Channel? get _ch => _live ? widget.channels![_idx] : null;
 
-  // Phones: watch sideways and full screen (like Netflix or YouTube).
-  static bool get _isPhone {
-    if (kIsWeb || (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS)) return false;
-    final views = WidgetsBinding.instance.platformDispatcher.views;
-    if (views.isEmpty) return false;
-    final v = views.first;
-    final size = v.physicalSize / v.devicePixelRatio;
-    return size.shortestSide < 600;
-  }
-
   bool _rotated = false;
   static bool get _touch => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
@@ -122,9 +112,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     TvCanvas.playerOpened();
-    if (_isPhone) {
+    if (_touch) {
+      // Full screen; turn the phone or tablet whichever way you like.
       _rotated = true;
-      SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      SystemChrome.setPreferredOrientations(const []);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
     _subs.add(_player.stream.error.listen((e) {
@@ -408,7 +399,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: MouseRegion(
           // Moving the mouse brings the controls (and the back button) back.
           onHover: (_) => _showOverlay(),
-          child: Stack(children: [
+          // The layers take the whole screen (otherwise the video only gets
+          // the height of the top bar).
+          child: SizedBox.expand(child: Stack(children: [
           Positioned.fill(
             child: LayoutBuilder(
               builder: (context, box) {
@@ -572,7 +565,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               ),
             ),
-        ]),
+        ])),
         ),
       ),
     );
