@@ -43,6 +43,13 @@ const _rowGradient = LinearGradient(
   end: Alignment.bottomCenter,
   colors: [Color(0xFF3368B8), Color(0xFF1C478C)],
 );
+// The current item (playing channel, open folder) when the cursor is elsewhere.
+const _curGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFF4F8FE8), Color(0xFF2763C4)],
+);
+
 const _selGradient = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
@@ -319,7 +326,10 @@ class _GlossyRowState extends State<GlossyRow> {
 
   @override
   Widget build(BuildContext context) {
-    final on = widget.selected || _focused;
+    // Cursor (focus) = white. Current item without the cursor = bright blue
+    // with a gold edge, so the two never look the same.
+    final on = _focused;
+    final cur = widget.selected && !_focused;
     final fg = on ? AppColors.selectedText : Colors.white;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
@@ -339,9 +349,9 @@ class _GlossyRowState extends State<GlossyRow> {
           child: Ink(
             height: widget.height,
             decoration: BoxDecoration(
-              gradient: on ? _selGradient : _rowGradient,
+              gradient: on ? _selGradient : (cur ? _curGradient : _rowGradient),
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: on ? Colors.white : const Color(0xFF4F80C8), width: 1),
+              border: Border.all(color: on ? Colors.white : (cur ? AppColors.gold : const Color(0xFF4F80C8)), width: cur ? 2 : 1),
             ),
             child: Row(children: [
               if (widget.number != null)
@@ -356,13 +366,14 @@ class _GlossyRowState extends State<GlossyRow> {
                   child: Text(widget.number!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
                 ),
               if (widget.leading != null) Padding(padding: const EdgeInsets.only(left: 6), child: widget.leading!),
-              const SizedBox(width: 12),
+              SizedBox(width: cur ? 6 : 12),
+              if (cur) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.play_arrow, size: 18, color: AppColors.gold)),
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: fg, fontSize: 17, fontWeight: on ? FontWeight.w700 : FontWeight.w500, letterSpacing: 0.3)),
+                      style: TextStyle(color: fg, fontSize: 17, fontWeight: on || cur ? FontWeight.w700 : FontWeight.w500, letterSpacing: 0.3)),
                   if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
                     Text(widget.subtitle!,
                         maxLines: 1,

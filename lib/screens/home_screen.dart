@@ -288,12 +288,10 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (_, i) => GlossyRow(
               title: _folders[i].title.toUpperCase(),
               selected: i == _folder,
+              // One click opens it.
               onTap: () {
-                if (i == _folder) {
-                  _open();
-                } else {
-                  setState(() => _folder = i);
-                }
+                setState(() => _folder = i);
+                _open(folderId: _folders[i].id);
               },
             ),
           ),
@@ -316,129 +314,87 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _phone() {
     final t = _tiles[_tile];
-    var host = Storage.kind == 'xtream' ? Storage.xtUrl : Storage.portalUrl;
-    try {
-      final u = Uri.parse(host.startsWith('http') ? host : 'http://$host');
-      if (u.host.isNotEmpty) host = u.host;
-    } catch (_) {}
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 20), children: [
-      // Date and time, top right
-      Row(children: [
-        const AppLogo(size: 38),
-        const Spacer(),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: const [
-          ClockText(withDate: true, style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
-          SizedBox(height: 2),
-          ClockText(style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+    // Provider, device ID and version live in Settings; the folders get the room.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const AppLogo(size: 34),
+          const SizedBox(width: 10),
+          const Text(kAppName, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const Spacer(),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: const [
+            ClockText(withDate: true, style: TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+            ClockText(style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          ]),
         ]),
-      ]),
-      const SizedBox(height: 16),
-      // Device info
-      ClassicPanel(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-        child: Column(children: [
-          const Text('Device info', style: TextStyle(fontSize: 17, color: AppColors.muted, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 12),
-          _infoLine('Provider', host.isEmpty ? '—' : host),
-          _infoLine('App version', kAppBuild > 0 ? '1.0.$kAppBuild' : '1.0'),
-          const SizedBox(height: 12),
-          Text('Device ID: ${Storage.mac}',
-              textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFFF2C94C))),
-          const SizedBox(height: 2),
-          const Text('(Give this ID to your IPTV provider)', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 14)),
-        ]),
-      ),
-      const SizedBox(height: 14),
-      // Folders for the tile below
-      Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(
-          color: const Color(0x4778A0D7),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0x59AAC8F0)),
-        ),
-        child: SizedBox(height: 4 * 43.0 + 4, child: _phoneFolders(t)),
-      ),
-      const SizedBox(height: 14),
-      // The tile: swipe or tap the arrows to switch, tap the picture to open
-      GestureDetector(
-        onHorizontalDragEnd: (d) {
-          final v = d.primaryVelocity ?? 0;
-          if (v < -200) _moveTile(1);
-          if (v > 200) _moveTile(-1);
-        },
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-          decoration: BoxDecoration(
-            color: const Color(0x4D78A0D7),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0x66AAC8F0)),
+        const SizedBox(height: 12),
+        // Folders for the tile below: as tall as the screen allows.
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              color: const Color(0x4778A0D7),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0x59AAC8F0)),
+            ),
+            child: _phoneFolders(t),
           ),
-          child: Column(children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(children: [
-                Positioned.fill(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _open(),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Ink(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(6),
-                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: t.colors),
-                        ),
-                        child: Center(child: Icon(t.icon, size: 84, color: Colors.white)),
+        ),
+        const SizedBox(height: 12),
+        // The tile: swipe or tap the arrows to switch, tap it to open.
+        GestureDetector(
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v < -200) _moveTile(1);
+            if (v > 200) _moveTile(-1);
+          },
+          child: Container(
+            height: 92,
+            decoration: BoxDecoration(
+              color: const Color(0x4D78A0D7),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0x66AAC8F0)),
+            ),
+            child: Row(children: [
+              IconButton(
+                tooltip: 'Previous',
+                iconSize: 44,
+                onPressed: () => _moveTile(-1),
+                icon: const Icon(Icons.chevron_left, color: Color(0xDDFFFFFF)),
+              ),
+              Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => _open(),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Ink(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: t.colors),
                       ),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(t.icon, size: 40, color: Colors.white),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(t.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+                        ),
+                      ]),
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: IconButton(
-                    tooltip: 'Previous',
-                    iconSize: 56,
-                    onPressed: () => _moveTile(-1),
-                    icon: const Icon(Icons.chevron_left, color: Color(0xDDFFFFFF)),
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: IconButton(
-                    tooltip: 'Next',
-                    iconSize: 56,
-                    onPressed: () => _moveTile(1),
-                    icon: const Icon(Icons.chevron_right, color: Color(0xDDFFFFFF)),
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 8),
-            Text(t.label, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
-          ]),
+              ),
+              IconButton(
+                tooltip: 'Next',
+                iconSize: 44,
+                onPressed: () => _moveTile(1),
+                icon: const Icon(Icons.chevron_right, color: Color(0xDDFFFFFF)),
+              ),
+            ]),
+          ),
         ),
-      ),
-    ]);
-  }
-
-  Widget _infoLine(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Text.rich(
-        TextSpan(children: [
-          TextSpan(text: '$label: ', style: const TextStyle(color: AppColors.muted)),
-          TextSpan(text: value, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ]),
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 16),
-      ),
+      ]),
     );
   }
 

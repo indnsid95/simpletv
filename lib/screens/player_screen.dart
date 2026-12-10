@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -103,9 +104,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool get _live => widget.channels != null;
   Channel? get _ch => _live ? widget.channels![_idx] : null;
 
+  // Phones: watch sideways and full screen (like Netflix or YouTube).
+  static bool get _isPhone {
+    if (kIsWeb || (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS)) return false;
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return false;
+    final v = views.first;
+    final size = v.physicalSize / v.devicePixelRatio;
+    return size.shortestSide < 600;
+  }
+
+  bool _rotated = false;
+
   @override
   void initState() {
     super.initState();
+    if (_isPhone) {
+      _rotated = true;
+      SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
     _subs.add(_player.stream.error.listen((e) {
       if (!mounted || e.isEmpty) return;
       _details = e;
@@ -353,6 +371,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _hide?.cancel();
     _watchdog?.cancel();
     _nextTimer?.cancel();
+    // Back to normal, unless the next episode's player takes over (it rotates again).
+    if (_rotated && _upNext == null) {
+      SystemChrome.setPreferredOrientations(const []);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     if (!_live && widget.resumeKey.isNotEmpty && _player.state.position > Duration.zero && _upNext == null) {
       Storage.savePosition(widget.resumeKey, _player.state.position, _player.state.duration);
       widget.entry?.onProgress?.call(_player.state.position, _player.state.duration);
