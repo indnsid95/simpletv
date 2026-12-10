@@ -160,8 +160,8 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const ClassicScaffold(
-        path: ['SETTINGS'],
-        body: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 760), child: SettingsTab())),
+  Widget build(BuildContext context) => ClassicScaffold(
+        path: const ['SETTINGS'],
+        body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: const SettingsTab())),
       );
 }
