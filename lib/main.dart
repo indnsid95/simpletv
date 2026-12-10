@@ -28,12 +28,25 @@ class TvCanvas extends StatelessWidget {
   static const double tvHeight = 720;
   static const double minWidth = 1100;
 
+  /// How many full-screen players are open. While one is, the screen is
+  /// used at its real size: video and its touch controls need that.
+  static final ValueNotifier<int> players = ValueNotifier(0);
+
+  /// Call from a player's initState / dispose.
+  static void playerOpened() => WidgetsBinding.instance.addPostFrameCallback((_) => players.value++);
+  static void playerClosed() => WidgetsBinding.instance.addPostFrameCallback((_) => players.value = players.value > 0 ? players.value - 1 : 0);
+
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(valueListenable: players, builder: (context, open, _) => _scaled(context, open > 0));
+  }
+
+  Widget _scaled(BuildContext context, bool fullScreen) {
     return LayoutBuilder(builder: (context, box) {
       if (box.maxWidth <= 0 || box.maxHeight <= 0 || !box.maxWidth.isFinite || !box.maxHeight.isFinite) return child;
-      // A phone held upright gets its own phone layout (no scaling).
-      if (box.maxHeight > box.maxWidth) return child;
+      // A phone held upright gets its own phone layout (no scaling), and a
+      // playing video gets the real screen.
+      if (box.maxHeight > box.maxWidth || fullScreen) return child;
       final mq = MediaQuery.of(context);
       // Keep the screen's shape (no black bars on wide screens), but never
       // narrower than a TV layout needs.

@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../config.dart';
+import '../main.dart' show TvCanvas;
 import '../models.dart';
 import '../portal.dart';
 import '../storage.dart';
@@ -115,10 +116,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   bool _rotated = false;
+  static bool get _touch => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   void initState() {
     super.initState();
+    TvCanvas.playerOpened();
     if (_isPhone) {
       _rotated = true;
       SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
@@ -368,6 +371,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    TvCanvas.playerClosed();
     _hide?.cancel();
     _watchdog?.cancel();
     _nextTimer?.cancel();
@@ -416,9 +420,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   fit: BoxFit.contain,
                   alignment: Alignment.center,
                   fill: Colors.black,
-                  controls: _live ? NoVideoControls : AdaptiveVideoControls,
+                  controls: _live ? NoVideoControls : (_touch ? MaterialVideoControls : AdaptiveVideoControls),
                 );
-                if (!_live) return video;
+                if (!_live) {
+                  if (!_touch) return video;
+                  // Phones and tablets: controls show when the video starts, tap to
+                  // show / hide, drag the bar to jump, double-tap a side to skip 10s.
+                  const theme = MaterialVideoControlsThemeData(
+                    visibleOnMount: true,
+                    seekOnDoubleTap: true,
+                    seekBarThumbColor: AppColors.gold,
+                    seekBarPositionColor: AppColors.gold,
+                  );
+                  return MaterialVideoControlsTheme(normal: theme, fullscreen: theme, child: video);
+                }
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _showOverlay,
