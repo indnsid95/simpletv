@@ -8,6 +8,11 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      apple:
+        description: 'Also build Mac and iPhone/iPad (needs a free GitHub Mac machine)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -80,6 +85,8 @@ jobs:
           path: SimpleTV-windows.zip
 
   macos:
+    # Only when you tick "Also build Mac and iPhone/iPad" in a manual run.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.apple }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,6 +107,8 @@ jobs:
   ios:
     # iPhone and iPad. Unsigned: install it with Sideloadly or AltStore
     # (free Apple ID). No App Store needed.
+    # Only when you tick "Also build Mac and iPhone/iPad" in a manual run.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.apple }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -174,6 +183,7 @@ jobs:
   release:
     # Publishes whatever built. Android must succeed; the others are optional.
     needs: [android, ios, windows, macos, linux, web, web-exe]
+    # (Mac and iPhone/iPad are skipped unless asked for; a skipped job doesn't fail the run.)
     if: ${{ always() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
