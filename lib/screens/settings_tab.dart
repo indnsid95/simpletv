@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../config.dart';
 import '../downloads.dart';
 import '../storage.dart';
+import '../remote_keys.dart';
 import '../updater.dart';
 import '../theme.dart';
 import 'home_screen.dart';
@@ -161,6 +162,25 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
           ]),
         ),
+      ]),
+      const SizedBox(height: 16),
+      _section([
+        const ListTile(
+          leading: Icon(Icons.settings_remote),
+          title: Text('Remote buttons'),
+          subtitle: Text('Choose remote buttons for the four options at the bottom of the screen. '
+              'A quick press or a hold both work. Home can\'t be used (Android keeps it).'),
+        ),
+        for (var i = 0; i < 4; i++)
+          ListTile(
+            leading: Icon(Icons.circle, color: [AppColors.keyRed, AppColors.keyGreen, AppColors.keyYellow, AppColors.keyBlue][i]),
+            title: Text(RemoteKeys.slots[i]),
+            subtitle: Text(RemoteKeys.describe(i)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              if (await learnRemoteKey(context, i) && mounted) setState(() {});
+            },
+          ),
       ]),
       const SizedBox(height: 16),
       _section([

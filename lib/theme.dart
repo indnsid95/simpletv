@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'remote_keys.dart';
 import 'storage.dart';
 import 'package:flutter/services.dart';
 
@@ -216,6 +217,9 @@ class ClassicScaffold extends StatelessWidget {
   }
 
   KeyEventResult _onKey(BuildContext context, KeyEvent e) {
+    // Your own remote buttons (Settings → Remote buttons) come first.
+    final own = RemoteKeys.handle(e, [for (var i = 0; i < 4; i++) i < keys.length ? keys[i].onTap : null]);
+    if (own == KeyEventResult.handled) return own;
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.browserBack) {
