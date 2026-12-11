@@ -73,6 +73,30 @@ def patch_android():
     print("Android manifest patched")
 
 
+def patch_android_gradle():
+    """Release builds run Android's optional "lint" checker, which can crash on
+    plugins (not a problem in the app). Switch it off for release builds."""
+    for name in ("android/app/build.gradle.kts", "android/app/build.gradle"):
+        f = ROOT / name
+        if not f.exists():
+            continue
+        s = f.read_text(encoding="utf-8")
+        if "checkReleaseBuilds" in s:
+            return
+        kts = name.endswith(".kts")
+        block = (
+            "    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n"
+            if kts else
+            "    lintOptions {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n"
+        )
+        m = re.search(r"^android\s*\{\s*\n", s, flags=re.M)
+        if m:
+            s = s[:m.end()] + block + s[m.end():]
+            f.write_text(s, encoding="utf-8")
+            print("lint check off for release builds in", name)
+        return
+
+
 def patch_macos():
     for name in ("DebugProfile.entitlements", "Release.entitlements"):
         f = ROOT / "macos/Runner" / name
@@ -125,6 +149,7 @@ if __name__ == "__main__":
     target = sys.argv[1] if len(sys.argv) > 1 else ""
     if target == "android":
         patch_android()
+        patch_android_gradle()
     elif target == "macos":
         patch_macos()
         _plist_add("macos/Runner/Info.plist", [
