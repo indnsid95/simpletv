@@ -42,7 +42,8 @@ class Portal {
   static const _xtUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
   final Map<String, Future<dynamic>> _xtCache = {};
 
-  String get _portalUrl => Storage.portalUrl;
+  // An M3U playlist link chosen on the setup screen is always read as a playlist.
+  String get _portalUrl => Storage.kind == 'm3u' ? Storage.m3uUrl : Storage.portalUrl;
   String get _mac => Storage.mac;
 
   Map<String, String> get _headers => {
@@ -96,7 +97,7 @@ class Portal {
     _catCache.clear();
     _pageCache.clear();
     _listCache.clear();
-    _isM3u = looksLikeM3u(_portalUrl);
+    _isM3u = Storage.kind == 'm3u' || looksLikeM3u(_portalUrl);
     if (_isM3u) {
       await _loadM3u();
     } else {

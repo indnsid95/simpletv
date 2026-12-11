@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../config.dart';
 import '../downloads.dart';
+import '../kodi.dart';
 import '../storage.dart';
 import '../remote_keys.dart';
 import '../updater.dart';
@@ -51,6 +52,33 @@ class _SettingsTabState extends State<SettingsTab> {
     if (v == null) return;
     await Storage.setHomeServer(v);
     _findHome();
+  }
+
+  Future<void> _addSite() async {
+    final name = TextEditingController(), url = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Add a website'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Name (shown on the tile)')),
+          const SizedBox(height: 10),
+          TextField(controller: url, keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(labelText: 'Address', hintText: 'https://…')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel', style: TextStyle(color: Colors.white))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Add')),
+        ],
+      ),
+    );
+    final n = name.text.trim(), u = url.text.trim();
+    if (ok != true || u.isEmpty) return;
+    await Storage.setSites([...Storage.sites, {'name': n.isEmpty ? Uri.tryParse(u.startsWith('http') ? u : 'https://$u')?.host ?? u : n, 'url': u}]);
+    if (mounted) {
+      setState(() {});
+      toast(context, 'Added. It has its own tile on the home screen now.');
+    }
   }
 
   // Where downloads go: the app's storage, the Download folder, a USB stick / SD card, or any folder.
@@ -104,7 +132,13 @@ class _SettingsTabState extends State<SettingsTab> {
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
       _section([
-        if (Storage.kind == 'xtream') ...[
+        if (Storage.kind == 'm3u')
+          ListTile(
+            leading: const Icon(Icons.playlist_play),
+            title: const Text('M3U playlist link'),
+            subtitle: Text(Storage.m3uUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
+          )
+        else if (Storage.kind == 'xtream') ...[
           ListTile(
             leading: const Icon(Icons.person_outline),
             title: const Text('Signed in with username + password'),
@@ -161,6 +195,89 @@ class _SettingsTabState extends State<SettingsTab> {
                 child: Text('${s.$3}${Storage.hidden(s.$2).isNotEmpty ? ' · ${Storage.hidden(s.$2).length} hidden' : ''}'),
               ),
           ]),
+        ),
+      ]),
+      const SizedBox(height: 16),
+      _section([
+        const ListTile(
+          leading: Icon(Icons.language),
+          title: Text('My websites'),
+          subtitle: Text('Each one gets its own tile on the home screen. On TV boxes it opens inside SimpleTV: '
+              'arrows move a pointer, OK clicks, Back goes back.'),
+        ),
+        for (final w in Storage.sites)
+          ListTile(
+            contentPadding: const EdgeInsets.only(left: 72, right: 8),
+            title: Text('${w['name']}'),
+            subtitle: Text('${w['url']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: 'Remove',
+              icon: const Icon(Icons.delete_outline, color: Colors.white),
+              onPressed: () async {
+                await Storage.setSites(Storage.sites.where((x) => x['url'] != w['url']).toList());
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+        ListTile(
+          contentPadding: const EdgeInsets.only(left: 72, right: 16),
+          title: const Text('+ Add a website'),
+          onTap: _addSite,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.extension),
+          title: const Text('Kodi tile on the home screen'),
+          subtitle: const Text('Off = hidden from the home screen.'),
+          value: Storage.showKodiTile,
+          onChanged: (v) async {
+            await Storage.setShowKodiTile(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.public),
+          title: const Text('Web browser tile on the home screen'),
+          subtitle: const Text('Off = hidden from the home screen.'),
+          value: Storage.showBrowserTile,
+          onChanged: (v) async {
+            await Storage.setShowBrowserTile(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.open_in_new),
+          title: const Text('Open Kodi'),
+          subtitle: const Text('For services that only work in Kodi. Quit Kodi to come back here.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            final msg = await openKodi();
+            if (msg != null && mounted) toast(context, msg);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.public),
+          title: const Text('Open web browser'),
+          subtitle: const Text('Chromium, Chrome or your usual browser.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            var msg = await openBrowser();
+            if (msg == 'NO_BROWSER' && mounted) {
+              final yes = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  backgroundColor: AppColors.surface,
+                  title: const Text('No web browser yet'),
+                  content: const Text('Install Chromium now? It downloads from the internet and takes a few minutes.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now', style: TextStyle(color: Colors.white))),
+                    FilledButton(autofocus: true, onPressed: () => Navigator.pop(c, true), child: const Text('Install Chromium')),
+                  ],
+                ),
+              );
+              msg = yes == true ? await openBrowser(installIfMissing: true) : null;
+            }
+            if (msg != null && mounted) toast(context, msg);
+          },
         ),
       ]),
       const SizedBox(height: 16),

@@ -334,7 +334,8 @@ class Portal:
     def connect(self, force=False):
         with self.lock:
             xt = CFG.get("kind") == "xtream"
-            key = ("xt|%s|%s" % (CFG.get("xt_url", ""), CFG.get("xt_user", ""))) if xt else CFG.get("portal", "") + "|" + CFG.get("mac", "")
+            m3u = CFG.get("kind") == "m3u"
+            key = ("xt|%s|%s" % (CFG.get("xt_url", ""), CFG.get("xt_user", ""))) if xt else ("m3u|" + CFG.get("m3u_url", "")) if m3u else CFG.get("portal", "") + "|" + CFG.get("mac", "")
             if not force and key == self.key and (self.token or self.m3u is not None or self.xt):
                 return
             self.token, self.endpoint, self.m3u, self.xt = "", "", None, None
@@ -344,6 +345,13 @@ class Portal:
                 self.xt = x
                 self.key = key
                 threading.Thread(target=self.warm_up, daemon=True).start()
+                return
+            if m3u:
+                # A playlist link chosen on the setup screen: always read as a playlist.
+                if not CFG.get("m3u_url"):
+                    raise PortalError("No playlist link set")
+                self.load_m3u(CFG["m3u_url"])
+                self.key = key
                 return
             if not CFG.get("portal"):
                 raise PortalError("No provider link set")
@@ -908,8 +916,8 @@ class Portal:
         raise PortalError("This video isn't available right now%s." % ((" (" + msg + ")") if msg else ""))
 
     # m3u
-    def load_m3u(self):
-        url = CFG["portal"].strip()
+    def load_m3u(self, link=None):
+        url = (link or CFG["portal"]).strip()
         if not url.startswith("http"):
             url = "http://" + url
         try:
@@ -1780,7 +1788,8 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/state":
                 self.send_json({"mac": CFG.get("mac"), "portal": CFG.get("portal", ""), "kind": CFG.get("kind") or "mac",
                                 "xt_url": CFG.get("xt_url", ""), "xt_user": CFG.get("xt_user", ""), "xt_saved": bool(CFG.get("xt_pass")),
-                                "ready": bool(CFG.get("xt_url") if CFG.get("kind") == "xtream" else CFG.get("portal")), "folder": DL_DIR, "build": WEB_BUILD,
+                                "m3u_url": CFG.get("m3u_url", ""),
+                                "ready": bool(CFG.get("xt_url") if CFG.get("kind") == "xtream" else CFG.get("m3u_url") if CFG.get("kind") == "m3u" else CFG.get("portal")), "folder": DL_DIR, "build": WEB_BUILD,
                                 "hidden": CFG.get("hidden") or {}, "vlc": bool(find_vlc())})
             elif u.path == "/api/update_info":
                 m = UPD.manifest() if UPD.lan_server else {"builds": {}}
@@ -1854,7 +1863,9 @@ class Handler(BaseHTTPRequestHandler):
                     if not re.match(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$", mac):
                         return self.send_json({"error": "That ID should look like 00:1A:79:12:34:56"}, 400)
                     CFG["mac"] = mac
-                old = {k: CFG.get(k) for k in ("kind", "portal", "xt_url", "xt_user", "xt_pass")}
+                old = {k: CFG.get(k) for k in ("kind", "portal", "xt_url", "xt_user", "xt_pass", "m3u_url")}
+                if d.get("m3u_url"):
+                    CFG.update(kind="m3u", m3u_url=str(d["m3u_url"]).strip())
                 if "portal" in d:
                     CFG["portal"] = str(d["portal"]).strip()
                     CFG["kind"] = "mac"

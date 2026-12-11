@@ -219,7 +219,11 @@ function showSetup() {
       <div style="display:flex;align-items:center;gap:12px">${logo(44)}<div style="font-size:24px;font-weight:700">SimpleTV</div></div>
       <div><div style="font-size:28px;font-weight:700">Let's get you watching</div><div class="mu" style="margin-top:6px;font-size:16px">How did your provider set you up?</div></div>
       <div style="display:flex;gap:10px">${tab('mac', 'Device ID + link', 'Like a MAG box: a portal link for your ID')}${tab('xtream', 'Username + password', 'A server link with a login (like in Kodi)')}</div>
-      ${kind === 'mac' ? `
+      <div style="display:flex;gap:10px">${tab('m3u', 'M3U playlist link', 'A channel list link, like the ones VLC opens')}</div>
+      ${kind === 'm3u' ? `
+      <div class="panel"><label class="label" for="m3uIn">PLAYLIST LINK</label>
+        <input class="field" id="m3uIn" type="url" placeholder="http://example.com/playlist.m3u" style="margin:10px 0 8px" autocomplete="off" value="${esc(STATE.m3u_url || '')}">
+        <div class="mu">Any playlist link works, even one without .m3u in it. No device ID, username or password needed.</div></div>` : kind === 'mac' ? `
       <div class="panel" style="text-align:center"><div class="label">STEP 1 · YOUR DEVICE ID</div>
         <div id="macText" style="font-size:26px;font-weight:700;color:var(--gold);margin:10px 0 6px;user-select:all">${esc(STATE.mac)}</div>
         <div class="mu" style="margin-bottom:12px">Give this ID to your IPTV provider so they can turn on your account.</div>
@@ -249,7 +253,11 @@ function showSetup() {
   }
   const go = async () => {
     let body;
-    if (kind === 'mac') {
+    if (kind === 'm3u') {
+      const link = $('m3uIn').value.trim();
+      if (!link) { $('setupErr').textContent = 'Paste the playlist link.'; return; }
+      body = { m3u_url: link };
+    } else if (kind === 'mac') {
       const link = $('portalIn').value.trim();
       if (!link) { $('setupErr').textContent = 'Paste the link your provider gave you.'; return; }
       body = { portal: link };
@@ -335,7 +343,7 @@ function renderHome() {
   const v = $('v-home');
   const t = TILES[H.tile], prev = TILES[(H.tile - 1 + TILES.length) % TILES.length], next = TILES[(H.tile + 1) % TILES.length];
   if (phone()) {
-    let host = (STATE.kind === 'xtream' ? STATE.xt_url : STATE.portal) || '';
+    let host = (STATE.kind === 'xtream' ? STATE.xt_url : STATE.kind === 'm3u' ? STATE.m3u_url : STATE.portal) || '';
     try { host = new URL(/^https?:/.test(host) ? host : 'http://' + host).host; } catch (e) {}
     v.innerHTML = `<div style="flex:1;overflow:auto;padding:12px 16px 20px">
       <div style="display:flex;align-items:center;justify-content:space-between">${logo(38)}

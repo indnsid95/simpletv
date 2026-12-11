@@ -16,6 +16,7 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   final _url = TextEditingController(text: Storage.portalUrl);
+  final _m3u = TextEditingController(text: Storage.m3uUrl);
   final _xtUrl = TextEditingController(text: Storage.xtUrl);
   final _xtUser = TextEditingController(text: Storage.xtUser);
   final _xtPass = TextEditingController(text: Storage.xtPass);
@@ -26,6 +27,7 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   void dispose() {
     _url.dispose();
+    _m3u.dispose();
     _xtUrl.dispose();
     _xtUser.dispose();
     _xtPass.dispose();
@@ -34,10 +36,15 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Future<void> _start() async {
     // Keep what worked before, in case the new details don't.
-    final old = (Storage.kind, Storage.portalUrl, Storage.xtUrl, Storage.xtUser, Storage.xtPass);
+    final old = (Storage.kind, Storage.portalUrl, Storage.xtUrl, Storage.xtUser, Storage.xtPass, Storage.m3uUrl);
     if (_kind == 'xtream') {
       if (_xtUrl.text.trim().isEmpty || _xtUser.text.trim().isEmpty || _xtPass.text.trim().isEmpty) {
         setState(() => _error = 'Type the server link, your username and your password.');
+        return;
+      }
+    } else if (_kind == 'm3u') {
+      if (_m3u.text.trim().isEmpty) {
+        setState(() => _error = 'Paste the playlist link.');
         return;
       }
     } else if (_url.text.trim().isEmpty) {
@@ -50,6 +57,8 @@ class _SetupScreenState extends State<SetupScreen> {
     });
     if (_kind == 'xtream') {
       await Storage.setXtream(_xtUrl.text, _xtUser.text, _xtPass.text);
+    } else if (_kind == 'm3u') {
+      await Storage.setM3uUrl(_m3u.text);
     } else {
       await Storage.setPortalUrl(_url.text.trim());
     }
@@ -63,6 +72,7 @@ class _SetupScreenState extends State<SetupScreen> {
       await Storage.setKind(old.$1);
       await Storage.setPortalUrl(old.$2);
       await Storage.setXtream(old.$3, old.$4, old.$5);
+      await Storage.setM3uUrl(old.$6);
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -145,6 +155,10 @@ class _SetupScreenState extends State<SetupScreen> {
                   const SizedBox(width: 10),
                   _kindButton('xtream', 'Username + password', 'A server link with a login (like in Kodi)'),
                 ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  _kindButton('m3u', 'M3U playlist link', 'A channel list link, like the ones VLC opens'),
+                ]),
                 const SizedBox(height: 16),
                 if (_kind == 'xtream')
                   _Card(children: [
@@ -162,7 +176,15 @@ class _SetupScreenState extends State<SetupScreen> {
                     const SizedBox(height: 8),
                     const Text("The same details you'd type into Kodi or TiviMate. They stay on this device.", style: TextStyle(color: AppColors.muted, height: 1.4)),
                   ]),
-                if (_kind != 'xtream') ...[
+                if (_kind == 'm3u')
+                  _Card(children: [
+                    const _Label('PLAYLIST LINK'),
+                    const SizedBox(height: 8),
+                    TextField(controller: _m3u, keyboardType: TextInputType.url, autocorrect: false, onSubmitted: (_) => _start(), decoration: const InputDecoration(hintText: 'http://example.com/playlist.m3u')),
+                    const SizedBox(height: 8),
+                    const Text('Any playlist link works, even one without .m3u in it. No device ID, username or password needed.', style: TextStyle(color: AppColors.muted, height: 1.4)),
+                  ]),
+                if (_kind == 'mac') ...[
                 _Card(children: [
                   const _Label('STEP 1 · YOUR DEVICE ID'),
                   const SizedBox(height: 10),

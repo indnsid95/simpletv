@@ -5,25 +5,28 @@ import '../config.dart';
 import '../downloads.dart';
 import '../models.dart';
 import '../portal.dart';
+import '../kodi.dart';
 import '../storage.dart';
 import '../theme.dart';
 import '../updater.dart';
 import 'downloads_tab.dart';
 import 'live_screen.dart';
 import 'settings_tab.dart';
+import 'website_screen.dart';
 import 'vod_screen.dart';
 
-enum Section { live, movies, shows, downloads, settings }
+enum Section { live, movies, shows, downloads, kodi, browser, site, settings }
 
 class _Tile {
   final Section section;
   final String label;
   final IconData icon;
   final List<Color> colors;
-  const _Tile(this.section, this.label, this.icon, this.colors);
+  final String url; // for your websites
+  const _Tile(this.section, this.label, this.icon, this.colors, {this.url = ''});
 }
 
-const _tiles = [
+const _baseTiles = [
   _Tile(Section.live, 'LIVE TV', Icons.live_tv, [Color(0xFF5FA8FF), Color(0xFF2463C9), Color(0xFF0F2E6B)]),
   _Tile(Section.movies, 'MOVIES', Icons.movie, [Color(0xFFF7B733), Color(0xFFE2621B), Color(0xFF8A1E0E)]),
   _Tile(Section.shows, 'TV SHOWS', Icons.tv, [Color(0xFF7FE0B0), Color(0xFF1E9C73), Color(0xFF0B4A3A)]),
@@ -31,10 +34,38 @@ const _tiles = [
   _Tile(Section.settings, 'SETTINGS', Icons.settings, [Color(0xFFB8C4D6), Color(0xFF5E6F8C), Color(0xFF26324A)]),
 ];
 
+// Optional tiles, switched on in Settings.
+const _kodiTile = _Tile(Section.kodi, 'KODI', Icons.extension, [Color(0xFF6BD3F2), Color(0xFF17A2C9), Color(0xFF0B4B63)]);
+const _browserTile = _Tile(Section.browser, 'WEB BROWSER', Icons.public, [Color(0xFFFFB0A0), Color(0xFFE0574A), Color(0xFF6E1E18)]);
+
+/// The home tiles: the usual ones, plus Kodi / Web browser if switched on (before Settings).
+List<_Tile> get _tiles => [
+      for (final t in _baseTiles)
+        if (t.section != Section.settings) t,
+      if (Storage.showKodiTile) _kodiTile,
+      if (Storage.showBrowserTile) _browserTile,
+      for (final w in Storage.sites)
+        _Tile(Section.site, '${w['name'] ?? 'WEBSITE'}'.toUpperCase(), Icons.language,
+            const [Color(0xFFE3B6FF), Color(0xFF9B51E0), Color(0xFF3F1670)], url: '${w['url'] ?? ''}'),
+      _baseTiles.last,
+];
+
 /// Opens a section, optionally straight into one folder.
-Future<void> openSection(BuildContext context, Section s, {String? folderId}) {
+Future<void> openSection(BuildContext context, Section s, {String? folderId}) async {
   final Widget page;
   switch (s) {
+    case Section.kodi:
+      final msg = await openKodi();
+      if (msg != null && context.mounted) toast(context, msg);
+      return;
+    case Section.site:
+      return; // opened from its tile (it carries the address)
+    case Section.browser:
+      final msg = await openBrowser(installIfMissing: false);
+      if (msg != null && context.mounted) {
+        toast(context, msg == 'NO_BROWSER' ? 'No web browser yet. Go to Settings → Open web browser to install Chromium.' : msg);
+      }
+      return;
     case Section.live:
       page = LiveScreen(folderId: folderId);
       break;
@@ -51,7 +82,7 @@ Future<void> openSection(BuildContext context, Section s, {String? folderId}) {
       page = const SettingsScreen();
       break;
   }
-  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 }
 
 /// Folder lists, loaded once and kept for the home screen.
@@ -102,6 +133,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tile = 0;
+  // Tiles can be switched on / off in Settings: never point past the end.
+  int get _ti => _tile.clamp(0, _tiles.length - 1);
   int _folder = 0;
   List<Genre> _folders = const [];
   bool _loadingFolders = false;
@@ -122,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  Section get _section => _tiles[_tile].section;
+  Section get _section => _tiles[_ti].section;
 
   Future<void> _loadFolders() async {
     final s = _section;
@@ -143,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _moveTile(int d) {
-    setState(() => _tile = (_tile + d + _tiles.length) % _tiles.length);
+    setState(() => _tile = (_ti + d + _tiles.length) % _tiles.length);
     _loadFolders();
   }
 
@@ -162,6 +195,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _open({String? folderId}) async {
+    final tile = _tiles[_ti];
+    if (tile.section == Section.site) {
+      await openWebsite(context, tile.label, tile.url);
+      if (mounted) _focus.requestFocus();
+      return;
+    }
     String? id = folderId;
     if (id == null && _folders.isNotEmpty && _folder < _folders.length) id = _folders[_folder].id;
     await openSection(context, _section, folderId: id);
@@ -205,9 +244,9 @@ class _HomeScreenState extends State<HomeScreen> {
   // ----------------------------------------------------------- big screens
 
   Widget _wide(Size size) {
-    final t = _tiles[_tile];
-    final prev = _tiles[(_tile - 1 + _tiles.length) % _tiles.length];
-    final next = _tiles[(_tile + 1) % _tiles.length];
+    final t = _tiles[_ti];
+    final prev = _tiles[(_ti - 1 + _tiles.length) % _tiles.length];
+    final next = _tiles[(_ti + 1) % _tiles.length];
     return Focus(
       focusNode: _focus,
       autofocus: true,
@@ -270,6 +309,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final msg = switch (t.section) {
         Section.downloads => 'Your saved movies and episodes.\nPress OK to open.',
         Section.settings => 'Device ID, provider link, updates.\nPress OK to open.',
+        Section.kodi => 'Opens Kodi.\nPress OK to open. Quit Kodi to come back.',
+        Section.site => 'Opens ${t.url}\nPress OK to open.',
+        Section.browser => 'Opens the web browser.\nPress OK to open.',
         _ => 'No folders found.\nPress OK to open anyway.',
       };
       inner = Padding(
@@ -313,7 +355,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // ---------------------------------------------------------------- phones
 
   Widget _phone() {
-    final t = _tiles[_tile];
+    final t = _tiles[_ti];
     // Provider, device ID and version live in Settings; the folders get the room.
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
@@ -404,6 +446,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final msg = switch (t.section) {
         Section.downloads => 'Your saved movies and episodes.\nTap the picture to open.',
         Section.settings => 'Device ID, provider link, updates.\nTap the picture to open.',
+        Section.kodi => 'Opens Kodi.\nTap the picture. Quit Kodi to come back.',
+        Section.site => 'Opens ${t.url}\nTap the picture to open.',
+        Section.browser => 'Opens the web browser.\nTap the picture to open.',
         _ => 'No folders found.\nTap the picture to open anyway.',
       };
       return Center(child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 16, height: 1.5)));

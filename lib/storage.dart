@@ -43,7 +43,21 @@ class Storage {
     await _p.setString('xtPass', pass.trim());
   }
 
-  static bool get isSetUp => kind == 'xtream' ? xtUrl.isNotEmpty : portalUrl.isNotEmpty;
+  // A plain M3U playlist link (like VLC opens).
+  static String get m3uUrl => _p.getString('m3uUrl') ?? '';
+  static Future<void> setM3uUrl(String v) => _p.setString('m3uUrl', v.trim());
+
+  static bool get isSetUp => kind == 'xtream' ? xtUrl.isNotEmpty : kind == 'm3u' ? m3uUrl.isNotEmpty : portalUrl.isNotEmpty;
+
+  /// Your websites (Settings → My websites): each gets a home tile.
+  static List<Map> get sites => [for (final m in (getJson('sites', const []) as List? ?? const [])) if (m is Map) m];
+  static Future<void> setSites(List<Map> v) => setJson('sites', v);
+
+  /// Optional home tiles (Settings → Home screen).
+  static bool get showKodiTile => _p.getBool('tileKodi') ?? false;
+  static Future<void> setShowKodiTile(bool v) => _p.setBool('tileKodi', v);
+  static bool get showBrowserTile => _p.getBool('tileBrowser') ?? false;
+  static Future<void> setShowBrowserTile(bool v) => _p.setBool('tileBrowser', v);
 
   /// Where downloads go ('' = the app's own folder).
   static String get downloadDir => _p.getString('downloadDir') ?? '';
