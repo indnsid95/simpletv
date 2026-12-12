@@ -5,6 +5,7 @@ import '../config.dart';
 import '../downloads.dart';
 import '../kodi.dart';
 import '../storage.dart';
+import '../subtitles.dart';
 import '../remote_keys.dart';
 import '../updater.dart';
 import '../theme.dart';
@@ -52,6 +53,34 @@ class _SettingsTabState extends State<SettingsTab> {
     if (v == null) return;
     await Storage.setHomeServer(v);
     _findHome();
+  }
+
+  Future<void> _subtitleSettings() async {
+    final key = TextEditingController(text: Storage.subsKey), lang = TextEditingController(text: Storage.subsLang);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Subtitles from the internet'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('1. Make a free account at opensubtitles.com\n2. In your profile, open "API consumers" and create a key\n3. Paste the key here', style: TextStyle(height: 1.5)),
+          const SizedBox(height: 12),
+          TextField(controller: key, autocorrect: false, decoration: const InputDecoration(labelText: 'OpenSubtitles API key')),
+          const SizedBox(height: 10),
+          TextField(controller: lang, autocorrect: false, decoration: const InputDecoration(labelText: 'Language code (en, es, fr, hi, ar…)')),
+          const SizedBox(height: 8),
+          const Text('The free plan allows a few downloads a day.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel', style: TextStyle(color: Colors.white))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await Storage.setSubsKey(key.text);
+    await Storage.setSubsLang(lang.text.isEmpty ? 'en' : lang.text);
+    if (mounted) setState(() {});
   }
 
   Future<void> _addSite() async {
@@ -195,6 +224,18 @@ class _SettingsTabState extends State<SettingsTab> {
                 child: Text('${s.$3}${Storage.hidden(s.$2).isNotEmpty ? ' · ${Storage.hidden(s.$2).length} hidden' : ''}'),
               ),
           ]),
+        ),
+      ]),
+      const SizedBox(height: 16),
+      _section([
+        ListTile(
+          leading: const Icon(Icons.subtitles_outlined),
+          title: const Text('Subtitles from the internet'),
+          subtitle: Text(OnlineSubtitles.ready
+              ? 'On · language: ${Storage.subsLang.toUpperCase()}. In the player: Audio & Subtitles → Find subtitles online.'
+              : 'Off. Add a free OpenSubtitles.com API key to find subtitles for any movie or episode.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _subtitleSettings,
         ),
       ]),
       const SizedBox(height: 16),

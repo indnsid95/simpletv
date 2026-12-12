@@ -11,6 +11,7 @@ import '../main.dart' show TvCanvas;
 import '../models.dart';
 import '../portal.dart';
 import '../storage.dart';
+import '../subtitles.dart';
 import '../theme.dart';
 
 /// One movie or episode to play, and (for shows) how to get the next one.
@@ -252,6 +253,98 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _close() => Navigator.of(context).maybePop(_live ? _idx : null);
 
+  Widget _barLabel(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: Colors.white, size: 22),
+        const SizedBox(width: 6),
+        Text(text, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+        const SizedBox(width: 10),
+      ]);
+
+  static String _rateLabel(double r) => r == r.roundToDouble() ? '${r.round()}x' : '${r}x';
+
+  Future<void> _pickSpeed() async {
+    final cur = _player.state.rate;
+    final id = await showFolderPicker(context, title: 'PLAYBACK SPEED', selected: '$cur', folders: [
+      for (final r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]) ('$r', r == 1.0 ? '1x (normal)' : _rateLabel(r)),
+    ]);
+    if (id == null || !mounted) return;
+    await _player.setRate(double.parse(id));
+    if (mounted) setState(() {});
+  }
+
+  /// Next episode right away (button), instead of waiting for the end.
+  Future<void> _nextNow() async {
+    final f = widget.entry?.next;
+    if (f == null) return;
+    final n = await f();
+    if (n == null || !mounted) {
+      if (mounted) toast(context, 'This is the last episode.');
+      return;
+    }
+    _upNext = n;
+    _playNext();
+  }
+
+  /// Audio languages and subtitles in the stream, plus subtitles found online.
+  Future<void> _audioAndSubtitles() async {
+    final t = _player.state.tracks;
+    final audio = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
+    final subs = t.subtitle.where((a) => a.id != 'auto' && a.id != 'no').toList();
+    final curA = _player.state.track.audio.id, curS = _player.state.track.subtitle.id;
+    String name(String? title, String? lang, int i, String kind) {
+      final parts = [if ((lang ?? '').isNotEmpty) lang!.toUpperCase(), if ((title ?? '').isNotEmpty) title!];
+      return parts.isEmpty ? '$kind ${i + 1}' : parts.join(' · ');
+    }
+
+    final id = await showFolderPicker(context, title: 'AUDIO & SUBTITLES', selected: 's:$curS', folders: [
+      for (var i = 0; i < audio.length; i++) ('a:${audio[i].id}', '${audio[i].id == curA ? '✓ ' : ''}Audio: ${name(audio[i].title, audio[i].language, i, 'Track')}'),
+      ('s:no', '${curS == 'no' || curS == 'auto' ? '✓ ' : ''}Subtitles: Off'),
+      for (var i = 0; i < subs.length; i++) ('s:${subs[i].id}', '${subs[i].id == curS ? '✓ ' : ''}Subtitles: ${name(subs[i].title, subs[i].language, i, 'Subtitles')}'),
+      ('online', '🔍 Find subtitles online…'),
+    ]);
+    if (id == null || !mounted) return;
+    if (id == 'online') return _findOnline();
+    if (id.startsWith('a:')) {
+      await _player.setAudioTrack(audio.firstWhere((a) => a.id == id.substring(2)));
+    } else if (id == 's:no') {
+      await _player.setSubtitleTrack(SubtitleTrack.no());
+    } else {
+      await _player.setSubtitleTrack(subs.firstWhere((a) => a.id == id.substring(2)));
+    }
+  }
+
+  Future<void> _findOnline() async {
+    if (!OnlineSubtitles.ready) {
+      toast(context, 'To find subtitles online, add a free OpenSubtitles API key in Settings → Subtitles.');
+      return;
+    }
+    toast(context, 'Looking for subtitles…');
+    List<SubResult> found;
+    try {
+      found = await OnlineSubtitles.search(widget.title);
+    } catch (e) {
+      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      return;
+    }
+    if (!mounted) return;
+    if (found.isEmpty) {
+      toast(context, 'No subtitles found for "${OnlineSubtitles.parse(widget.title).name}".');
+      return;
+    }
+    final id = await showFolderPicker(context, title: 'SUBTITLES ONLINE', folders: [
+      for (final r in found.take(30)) (r.fileId, '${r.language.toUpperCase()} · ${r.name}'),
+    ]);
+    if (id == null || !mounted) return;
+    try {
+      final text = await OnlineSubtitles.download(id);
+      final r = found.firstWhere((x) => x.fileId == id);
+      await _player.setSubtitleTrack(SubtitleTrack.data(text, title: r.name, language: r.language));
+      if (mounted) toast(context, 'Subtitles on. If they\'re early or late, try another one from the list.');
+    } catch (e) {
+      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+    }
+  }
+
   void _skip(int seconds) {
     final d = _player.state.duration;
     var to = _player.state.position + Duration(seconds: seconds);
@@ -449,14 +542,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     volumeGesture: true,
                     seekBarThumbColor: AppColors.gold,
                     seekBarPositionColor: AppColors.gold,
+                    // Laid out like Netflix: back · title · quality on top,
+                    // ⟲10 ▶ 10⟳ in the middle, the bar + Speed / Audio & Subtitles / Next Episode below.
+                    topButtonBar: [
+                      MaterialCustomButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(widget.title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                      ),
+                      const SizedBox(width: 8),
+                      MaterialCustomButton(icon: _barLabel(Icons.settings, 'Quality: $_qualityLabel'), onPressed: _pickQuality),
+                    ],
                     primaryButtonBar: [
                       const Spacer(flex: 2),
-                      MaterialCustomButton(iconSize: 40, icon: const Icon(Icons.replay_10), onPressed: () => _skip(-10)),
+                      MaterialCustomButton(iconSize: 44, icon: const Icon(Icons.replay_10), onPressed: () => _skip(-10)),
                       const Spacer(),
-                      MaterialPlayOrPauseButton(iconSize: 64),
+                      MaterialPlayOrPauseButton(iconSize: 72),
                       const Spacer(),
-                      MaterialCustomButton(iconSize: 40, icon: const Icon(Icons.forward_10), onPressed: () => _skip(10)),
+                      MaterialCustomButton(iconSize: 44, icon: const Icon(Icons.forward_10), onPressed: () => _skip(10)),
                       const Spacer(flex: 2),
+                    ],
+                    bottomButtonBar: [
+                      MaterialPositionIndicator(),
+                      const Spacer(),
+                      MaterialCustomButton(icon: _barLabel(Icons.speed, 'Speed (${_rateLabel(_player.state.rate)})'), onPressed: _pickSpeed),
+                      MaterialCustomButton(icon: _barLabel(Icons.subtitles_outlined, 'Audio & Subtitles'), onPressed: _audioAndSubtitles),
+                      if (widget.entry?.next != null) MaterialCustomButton(icon: _barLabel(Icons.skip_next, 'Next Episode'), onPressed: _nextNow),
                     ],
                   );
                   return MaterialVideoControlsTheme(normal: theme, fullscreen: theme, child: video);
@@ -518,7 +630,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ]),
               ),
             ),
-          // Top bar: back + title (always for VOD controls area, fades for live)
+          // Top bar: back + title (TV / computer, and live). Phones and tablets
+          // get it inside the touch controls instead.
+          if (_live || !_touch)
           AnimatedOpacity(
             opacity: _overlay ? 1 : 0,
             duration: const Duration(milliseconds: 250),

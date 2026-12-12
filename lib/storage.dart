@@ -49,6 +49,12 @@ class Storage {
 
   static bool get isSetUp => kind == 'xtream' ? xtUrl.isNotEmpty : kind == 'm3u' ? m3uUrl.isNotEmpty : portalUrl.isNotEmpty;
 
+  /// Online subtitles (OpenSubtitles.com API key) and the language to look for.
+  static String get subsKey => _p.getString('subsKey') ?? '';
+  static Future<void> setSubsKey(String v) => _p.setString('subsKey', v.trim());
+  static String get subsLang => _p.getString('subsLang') ?? 'en';
+  static Future<void> setSubsLang(String v) => _p.setString('subsLang', v.trim().toLowerCase());
+
   /// Your websites (Settings → My websites): each gets a home tile.
   static List<Map> get sites => [for (final m in (getJson('sites', const []) as List? ?? const [])) if (m is Map) m];
   static Future<void> setSites(List<Map> v) => setJson('sites', v);
