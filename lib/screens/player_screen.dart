@@ -544,15 +544,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     seekBarPositionColor: AppColors.gold,
                     // Laid out like Netflix: back · title · quality on top,
                     // ⟲10 ▶ 10⟳ in the middle, the bar + Speed / Audio & Subtitles / Next Episode below.
+                    // Taller bars so the seek bar fits above the time and buttons.
+                    buttonBarHeight: 104,
+                    displaySeekBar: false,
+                    bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                     topButtonBar: [
-                      MaterialCustomButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
-                      const SizedBox(width: 8),
                       Expanded(
-                        child: Text(widget.title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            height: 56,
+                            child: Row(children: [
+                              MaterialCustomButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(widget.title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                              ),
+                              const SizedBox(width: 8),
+                              MaterialCustomButton(icon: _barLabel(Icons.settings, 'Quality: $_qualityLabel'), onPressed: _pickQuality),
+                            ]),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      MaterialCustomButton(icon: _barLabel(Icons.settings, 'Quality: $_qualityLabel'), onPressed: _pickQuality),
                     ],
                     primaryButtonBar: [
                       const Spacer(flex: 2),
@@ -563,12 +577,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       MaterialCustomButton(iconSize: 44, icon: const Icon(Icons.forward_10), onPressed: () => _skip(10)),
                       const Spacer(flex: 2),
                     ],
+                    // Seek bar on its own line, with the time and buttons under it.
                     bottomButtonBar: [
-                      MaterialPositionIndicator(),
-                      const Spacer(),
-                      MaterialCustomButton(icon: _barLabel(Icons.speed, 'Speed (${_rateLabel(_player.state.rate)})'), onPressed: _pickSpeed),
-                      MaterialCustomButton(icon: _barLabel(Icons.subtitles_outlined, 'Audio & Subtitles'), onPressed: _audioAndSubtitles),
-                      if (widget.entry?.next != null) MaterialCustomButton(icon: _barLabel(Icons.skip_next, 'Next Episode'), onPressed: _nextNow),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            _SeekBar(player: _player),
+                            SizedBox(
+                              height: 48,
+                              child: Row(children: [
+                                MaterialPositionIndicator(),
+                                const Spacer(),
+                                MaterialCustomButton(icon: _barLabel(Icons.speed, 'Speed (${_rateLabel(_player.state.rate)})'), onPressed: _pickSpeed),
+                                MaterialCustomButton(icon: _barLabel(Icons.subtitles_outlined, 'Audio & Subtitles'), onPressed: _audioAndSubtitles),
+                                if (widget.entry?.next != null) MaterialCustomButton(icon: _barLabel(Icons.skip_next, 'Next Episode'), onPressed: _nextNow),
+                              ]),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   );
                   return MaterialVideoControlsTheme(normal: theme, fullscreen: theme, child: video);
@@ -743,6 +771,56 @@ class _BigButton extends StatelessWidget {
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
+    );
+  }
+}
+
+
+/// Gold seek bar that sits above the time and buttons (drag or tap to jump).
+class _SeekBar extends StatefulWidget {
+  final Player player;
+  const _SeekBar({required this.player});
+  @override
+  State<_SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<_SeekBar> {
+  double? _drag; // seconds while the finger is on the bar
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Duration>(
+      stream: widget.player.stream.position,
+      initialData: widget.player.state.position,
+      builder: (context, snap) {
+        final total = widget.player.state.duration.inMilliseconds / 1000.0;
+        final pos = (snap.data ?? Duration.zero).inMilliseconds / 1000.0;
+        final max = total > 0 ? total : 1.0;
+        final value = (_drag ?? pos).clamp(0.0, max).toDouble();
+        return SizedBox(
+          height: 40,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              activeTrackColor: AppColors.gold,
+              inactiveTrackColor: Colors.white30,
+              thumbColor: AppColors.gold,
+              overlayColor: AppColors.gold.withAlpha(50),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+            ),
+            child: Slider(
+              value: value,
+              min: 0,
+              max: max,
+              onChangeStart: (v) => setState(() => _drag = v),
+              onChanged: (v) => setState(() => _drag = v),
+              onChangeEnd: (v) async {
+                await widget.player.seek(Duration(milliseconds: (v * 1000).round()));
+                if (mounted) setState(() => _drag = null);
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }
