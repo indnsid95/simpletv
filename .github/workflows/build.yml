@@ -44,7 +44,14 @@ jobs:
       - run: flutter create --project-name simple_tv --org com.simpletv --platforms android .
       - run: python3 tools/patch_platforms.py android
       - run: flutter pub get
-      - run: flutter build apk $BUILD_ARGS
+      - name: Build the APK (tries again if the download servers are busy)
+        run: |
+          for i in 1 2 3 4; do
+            flutter build apk $BUILD_ARGS && exit 0
+            echo "Build failed (try $i). Waiting $((i*60)) seconds, then trying again..."
+            sleep $((i*60))
+          done
+          exit 1
       - name: Sign the APK with your key (keeps updates working)
         run: |
           mkdir -p out
