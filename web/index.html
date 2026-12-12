@@ -282,6 +282,7 @@ const TILES = [
   { id: 'live', label: 'LIVE TV', icon: 'tv', bg: 'linear-gradient(135deg,#5FA8FF,#2463C9 55%,#0F2E6B)' },
   { id: 'movies', label: 'MOVIES', icon: 'movie', bg: 'linear-gradient(135deg,#F7B733,#E2621B 55%,#8A1E0E)' },
   { id: 'shows', label: 'TV SHOWS', icon: 'shows', bg: 'linear-gradient(135deg,#7FE0B0,#1E9C73 55%,#0B4A3A)' },
+  { id: 'favorites', label: '★ FAVORITES', icon: 'star', bg: 'linear-gradient(135deg,#FFE07A,#E0A21B 55%,#6E4A0B)' },
   { id: 'downloads', label: 'DOWNLOADS', icon: 'dl', bg: 'linear-gradient(135deg,#C59BFF,#7B4DDB 55%,#34186E)' },
   { id: 'settings', label: 'SETTINGS', icon: 'set', bg: 'linear-gradient(135deg,#B8C4D6,#5E6F8C 55%,#26324A)' },
 ];
@@ -296,6 +297,7 @@ function getFolders(sec) {
       if (sec === 'live') return [{ id: 'fav', title: 'Favorites' }, { id: '*', title: 'All channels' }, ...(await api('/api/live_genres'))];
       if (sec === 'movies') return await api('/api/vod_cats?series=0');
       if (sec === 'shows') return await api('/api/vod_cats?series=1');
+      if (sec === 'favorites') return [{ id: 'live', title: '★ Live TV channels' }, { id: 'movies', title: '★ Movies' }, { id: 'shows', title: '★ TV Shows' }, { id: 'episodes', title: '★ Favorite episodes' }];
       return [];
     })().catch((e) => { delete FOLDERS[sec]; return []; });
   }
@@ -416,6 +418,13 @@ function openSection(id, fid) {
   if (id === 'live') openPage(livePage(fid));
   else if (id === 'movies') openPage(vodPage(false, fid));
   else if (id === 'shows') openPage(vodPage(true, fid));
+  else if (id === 'favorites') {
+    // Everything you starred, without digging through folders.
+    if (fid === 'movies') openPage(vodPage(false, 'fav'));
+    else if (fid === 'shows') openPage(vodPage(true, 'fav'));
+    else if (fid === 'episodes') openPage(vodPage(true, 'feps'));
+    else openPage(livePage('fav'));
+  }
   else if (id === 'downloads') openPage(downloadsPage());
   else if (id === 'settings') openPage(settingsPage());
 }

@@ -15,7 +15,7 @@ import 'settings_tab.dart';
 import 'website_screen.dart';
 import 'vod_screen.dart';
 
-enum Section { live, movies, shows, downloads, kodi, browser, site, settings }
+enum Section { live, movies, shows, favorites, downloads, kodi, browser, site, settings }
 
 class _Tile {
   final Section section;
@@ -30,6 +30,7 @@ const _baseTiles = [
   _Tile(Section.live, 'LIVE TV', Icons.live_tv, [Color(0xFF5FA8FF), Color(0xFF2463C9), Color(0xFF0F2E6B)]),
   _Tile(Section.movies, 'MOVIES', Icons.movie, [Color(0xFFF7B733), Color(0xFFE2621B), Color(0xFF8A1E0E)]),
   _Tile(Section.shows, 'TV SHOWS', Icons.tv, [Color(0xFF7FE0B0), Color(0xFF1E9C73), Color(0xFF0B4A3A)]),
+  _Tile(Section.favorites, '★ FAVORITES', Icons.star, [Color(0xFFFFE07A), Color(0xFFE0A21B), Color(0xFF6E4A0B)]),
   _Tile(Section.downloads, 'DOWNLOADS', Icons.download_for_offline, [Color(0xFFC59BFF), Color(0xFF7B4DDB), Color(0xFF34186E)]),
   _Tile(Section.settings, 'SETTINGS', Icons.settings, [Color(0xFFB8C4D6), Color(0xFF5E6F8C), Color(0xFF26324A)]),
 ];
@@ -60,6 +61,21 @@ Future<void> openSection(BuildContext context, Section s, {String? folderId}) as
       return;
     case Section.site:
       return; // opened from its tile (it carries the address)
+    case Section.favorites:
+      switch (folderId ?? 'live') {
+        case 'movies':
+          page = const VodScreen(series: false, folderId: '__fav');
+          break;
+        case 'shows':
+          page = const VodScreen(series: true, folderId: '__fav');
+          break;
+        case 'episodes':
+          page = const VodScreen(series: true, folderId: '__feps');
+          break;
+        default:
+          page = const LiveScreen(folderId: 'fav');
+      }
+      break;
     case Section.browser:
       final msg = await openBrowser(installIfMissing: false);
       if (msg != null && context.mounted) {
@@ -89,7 +105,7 @@ Future<void> openSection(BuildContext context, Section s, {String? folderId}) as
 class FolderCache {
   static final Map<Section, Future<List<Genre>>> _cache = {};
 
-  static String key(Section s) => s == Section.live ? 'live' : s == Section.movies ? 'movies' : 'shows';
+  static String key(Section s) => s == Section.live ? 'live' : s == Section.movies ? 'movies' : s == Section.shows ? 'shows' : s.name;
 
   /// The folders you see: everything the provider has, minus the hidden ones.
   static Future<List<Genre>> get(Section s) async {
@@ -111,6 +127,8 @@ class FolderCache {
             return await Portal.instance.vodCategories(series: false);
           case Section.shows:
             return await Portal.instance.vodCategories(series: true);
+          case Section.favorites:
+            return const [Genre('live', '★ Live TV channels'), Genre('movies', '★ Movies'), Genre('shows', '★ TV Shows'), Genre('episodes', '★ Favorite episodes')];
           default:
             return const <Genre>[];
         }
