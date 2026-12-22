@@ -139,20 +139,24 @@ class SimpleTvApp extends StatelessWidget {
           bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Color(0xFF123F80)),
           // Pop-ups sit at the top so the on-screen keyboard can't cover them (TVs).
           dialogTheme: const DialogThemeData(alignment: Alignment.topCenter),
+          // Remote: the button you're on turns white with a gold edge, so it's
+          // easy to see (the default glow was almost invisible on a TV).
+          textButtonTheme: TextButtonThemeData(style: remoteFocus(const ButtonStyle())),
+          iconButtonTheme: IconButtonThemeData(style: remoteFocus(const ButtonStyle())),
           filledButtonTheme: FilledButtonThemeData(
-            style: FilledButton.styleFrom(
+            style: remoteFocus(FilledButton.styleFrom(
               backgroundColor: const Color(0xFF3D7BE0),
               foregroundColor: Colors.white,
               textStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: const BorderSide(color: AppColors.accentLight)),
-            ),
+            )),
           ),
           outlinedButtonTheme: OutlinedButtonThemeData(
-            style: OutlinedButton.styleFrom(
+            style: remoteFocus(OutlinedButton.styleFrom(
               foregroundColor: Colors.white,
               side: const BorderSide(color: AppColors.accentLight),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-            ),
+            )),
           ),
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
@@ -168,4 +172,16 @@ class SimpleTvApp extends StatelessWidget {
         home: Storage.isSetUp ? const HomeScreen() : const SetupScreen(),
     );
   }
+}
+
+
+/// Adds a strong "you are here" look for TV remotes to a button style.
+ButtonStyle remoteFocus(ButtonStyle base) {
+  bool f(Set<WidgetState> s) => s.contains(WidgetState.focused);
+  return base.copyWith(
+    backgroundColor: WidgetStateProperty.resolveWith((s) => f(s) ? Colors.white : base.backgroundColor?.resolve(s)),
+    foregroundColor: WidgetStateProperty.resolveWith((s) => f(s) ? AppColors.selectedText : base.foregroundColor?.resolve(s)),
+    iconColor: WidgetStateProperty.resolveWith((s) => f(s) ? AppColors.selectedText : base.iconColor?.resolve(s)),
+    side: WidgetStateProperty.resolveWith((s) => f(s) ? const BorderSide(color: AppColors.gold, width: 3) : base.side?.resolve(s)),
+  );
 }

@@ -578,9 +578,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _zap(1);
       return KeyEventResult.handled;
     }
-    // OK button while no on-screen button is focused: show the info bar.
-    if (_focus.hasPrimaryFocus && (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter)) {
-      _showOverlay();
+    // OK while watching full screen: back to the channel list
+    // (the channel keeps playing in the small box there).
+    if (_focus.hasPrimaryFocus && (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter)) {
+      _close();
       return KeyEventResult.handled;
     }
     _showOverlay();

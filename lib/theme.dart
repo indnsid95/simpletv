@@ -411,6 +411,9 @@ class SideTab extends StatelessWidget {
         color: const Color(0x40789FD7),
         borderRadius: left ? const BorderRadius.horizontal(right: Radius.circular(8)) : const BorderRadius.horizontal(left: Radius.circular(8)),
         child: InkWell(
+          // Touch / mouse only: on a remote, right from a list goes to the
+          // buttons beside it (the coloured keys open Folders / Guide).
+          canRequestFocus: false,
           onTap: onTap,
           borderRadius: left ? const BorderRadius.horizontal(right: Radius.circular(8)) : const BorderRadius.horizontal(left: Radius.circular(8)),
           child: SizedBox(

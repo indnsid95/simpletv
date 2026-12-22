@@ -42,7 +42,9 @@ class _LiveScreenState extends State<LiveScreen> {
   String _search = '';
   bool _byName = false;
   int _loadSeq = 0;
-  int _selected = -1;
+  int _selected = -1; // the channel playing in the preview box
+  int _hl = -1; // the row the remote is on (doesn't play until OK)
+  int get _cur => _hl >= 0 && _hl < _items.length ? _hl : _selected;
   Set<String> _favs = Storage.favorites;
 
   final ScrollController _scroll = ScrollController();
@@ -87,6 +89,7 @@ class _LiveScreenState extends State<LiveScreen> {
       _page = 0;
       _pages = 1;
       _selected = -1;
+      _hl = -1;
       _itemsError = '';
       _loadingItems = false;
     });
@@ -119,7 +122,6 @@ class _LiveScreenState extends State<LiveScreen> {
         _sortItems();
         _page = 1;
         _pages = 1;
-        if (_items.isNotEmpty) _selected = 0;
       });
       return;
     }
@@ -135,11 +137,8 @@ class _LiveScreenState extends State<LiveScreen> {
         _items.addAll(r.items);
         if (_byName) _sortItems();
         _loadingItems = false;
-        if (keepId != null) {
-          _selected = _items.indexWhere((c) => c.id == keepId);
-        } else if (_items.isNotEmpty) {
-          _selected = 0;
-        }
+        // Nothing plays until you press OK on a channel.
+        if (keepId != null) _selected = _items.indexWhere((c) => c.id == keepId);
       });
       if (_items.length < 80 && _page < _pages) _more();
     } catch (e) {
@@ -182,7 +181,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _toggleFav([Channel? ch]) async {
-    final c = ch ?? (_selected >= 0 && _selected < _items.length ? _items[_selected] : null);
+    final c = ch ?? (_cur >= 0 && _cur < _items.length ? _items[_cur] : null);
     if (c == null) {
       toast(context, 'Pick a channel first');
       return;
@@ -203,8 +202,9 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _guide() async {
-    if (_selected < 0 || _selected >= _items.length) return;
-    final ch = _items[_selected];
+    final i = _cur;
+    if (i < 0 || i >= _items.length) return;
+    final ch = _items[i];
     final epg = await Portal.instance.shortEpg(ch);
     if (!mounted) return;
     showDialog<void>(
@@ -232,7 +232,7 @@ class _LiveScreenState extends State<LiveScreen> {
     );
   }
 
-  /// First tap previews the channel, second tap goes full screen.
+  /// OK / tap plays the channel in the preview box; OK again on it goes full screen.
   void _tap(int i) {
     if (_selected == i) {
       final p = _preview.currentState;
@@ -304,6 +304,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         key: _preview,
                         channels: _items,
                         index: _selected,
+                        onGuide: _guide,
                         onIndexChanged: (i) {
                           if (i < _items.length) setState(() => _selected = i);
                         },
@@ -423,9 +424,9 @@ class _LiveScreenState extends State<LiveScreen> {
               leading: c.logo.isEmpty ? null : PosterThumb(url: c.logo, fallback: '', width: 30, height: 30),
               title: c.name,
               selected: i == _selected,
-              autofocus: i == (_selected < 0 ? 0 : _selected),
+              autofocus: i == (_cur < 0 ? 0 : _cur),
               trailing: fav ? const Icon(Icons.star, color: Color(0xFFFFC53D), size: 20) : null,
-              onFocused: _wide(context) ? () => setState(() => _selected = i) : null,
+              onFocused: () => setState(() => _hl = i), // just highlight: OK plays it
               onTap: () => _tap(i),
             );
           },
@@ -449,7 +450,8 @@ class LivePreview extends StatefulWidget {
   final int index;
   final ValueChanged<int>? onIndexChanged;
   final bool compact; // phone: just the video and a small guide box
-  const LivePreview({super.key, required this.channels, required this.index, this.onIndexChanged, this.compact = false});
+  const LivePreview({super.key, required this.channels, required this.index, this.onIndexChanged, this.compact = false, this.onGuide});
+  final VoidCallback? onGuide;
 
   @override
   State<LivePreview> createState() => LivePreviewState();
@@ -649,6 +651,14 @@ class LivePreviewState extends State<LivePreview> {
           icon: const Icon(Icons.refresh, size: 18),
           label: const Text('RELOAD'),
         ),
+        if (widget.onGuide != null) ...[
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: widget.onGuide,
+            icon: const Icon(Icons.list_alt, size: 18),
+            label: const Text('GUIDE'),
+          ),
+        ],
         const SizedBox(width: 8),
         FilledButton.icon(
           onPressed: goFullScreen,
