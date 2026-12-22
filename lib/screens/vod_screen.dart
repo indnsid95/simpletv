@@ -59,6 +59,7 @@ class VodScreen extends StatefulWidget {
 }
 
 class _VodScreenState extends State<VodScreen> {
+  final RemoteJump _jump = RemoteJump();
   List<Genre> _folders = const [];
   bool _loadingFolders = true;
 
@@ -92,6 +93,7 @@ class _VodScreenState extends State<VodScreen> {
   @override
   void dispose() {
     _scroll.dispose();
+    _jump.dispose();
     super.dispose();
   }
 
@@ -366,10 +368,10 @@ class _VodScreenState extends State<VodScreen> {
           ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SideTab(label: 'FOLDERS', left: true, onTap: _pickFolder),
               const SizedBox(width: 14),
-              SizedBox(width: 500, child: list),
+              _jump.list(SizedBox(width: 500, child: list)),
               const SizedBox(width: 22),
               Expanded(
-                child: sel == null
+                child: _jump.panel(sel == null
                     ? const Center(child: Text('Pick a title to see it here.', style: TextStyle(color: AppColors.muted, fontSize: 17)))
                     : _folder == _epsId
                         ? Center(
@@ -385,7 +387,7 @@ class _VodScreenState extends State<VodScreen> {
                             series: _isShow(sel),
                             favorite: _isFav(sel),
                             onFavorite: () => _toggleFav(sel),
-                          ),
+                          )),
               ),
               const SizedBox(width: 24),
             ])

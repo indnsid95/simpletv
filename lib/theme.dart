@@ -706,3 +706,57 @@ Future<bool> manageFolders(BuildContext context, String sectionKey, String title
 /// The remote's Back button (and Esc on keyboards).
 bool isBackKey(LogicalKeyboardKey k) =>
     k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.browserBack;
+
+
+/// TV remote: Right from a list jumps into the panel beside it (Play,
+/// Reload, Full screen…), and Left from the panel's left-most button comes
+/// back to the row you were on. Flutter's own arrow moves couldn't always
+/// find their way across.
+class RemoteJump {
+  final FocusNode panelNode = FocusNode(debugLabel: 'panel', skipTraversal: true, canRequestFocus: false);
+  FocusNode? _row;
+
+  void dispose() => panelNode.dispose();
+
+  Iterable<FocusNode> get _targets =>
+      panelNode.traversalDescendants.where((d) => d.context != null && d.canRequestFocus && d.rect.width > 0);
+
+  Widget list(Widget child) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, e) {
+          if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
+          final t = _targets.toList();
+          if (t.isEmpty) return KeyEventResult.ignored;
+          _row = FocusManager.instance.primaryFocus;
+          // The button nearest the top-left.
+          t.sort((a, b) {
+            final dy = a.rect.top.compareTo(b.rect.top);
+            return dy != 0 ? dy : a.rect.left.compareTo(b.rect.left);
+          });
+          t.first.requestFocus();
+          return KeyEventResult.handled;
+        },
+        child: child,
+      );
+
+  Widget panel(Widget child) => Focus(
+        focusNode: panelNode,
+        onKeyEvent: (node, e) {
+          if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
+          final cur = FocusManager.instance.primaryFocus;
+          if (cur == null) return KeyEventResult.ignored;
+          // Another button to the left in the panel: let the arrow move there.
+          final r = cur.rect;
+          final more = _targets.any((d) => d != cur && d.rect.right <= r.left + 2 && d.rect.bottom > r.top && d.rect.top < r.bottom);
+          if (more) return KeyEventResult.ignored;
+          final row = _row;
+          if (row != null && row.context != null) {
+            row.requestFocus();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: child,
+      );
+}

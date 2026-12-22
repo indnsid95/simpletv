@@ -10,6 +10,11 @@ class _NoAnswer extends PortalException {
   _NoAnswer(super.message);
 }
 
+/// The provider said "too many requests" (429).
+class _Busy extends PortalException {
+  _Busy(super.message);
+}
+
 class PortalException implements Exception {
   final String message;
   PortalException(this.message);
@@ -129,33 +134,38 @@ class Portal {
     out.add('$origin/portal.php');
     out.add('$origin/server/load.php');
     out.add('$origin/stalker_portal/server/load.php');
+    // The address that answered last time goes first.
+    final saved = Storage.workingEndpoint;
+    if (saved.isNotEmpty && saved.startsWith(origin)) out.insert(0, saved);
     return out.toSet().toList();
   }
 
   Future<void> _handshakeAny() async {
-    Object? lastError;
+    Object? firstError;
     for (final ep in _candidateEndpoints()) {
       try {
         _endpoint = ep;
         await _handshake();
         if (_token.isNotEmpty) {
+          Storage.setWorkingEndpoint(ep);
           try {
             await _call({'type': 'stb', 'action': 'get_profile', 'hd': '1', 'stb_type': 'MAG250', 'ver': 'ImageDescription: 0.2.18-r23-250; PORTAL version: 5.6.1'}, retry: false);
           } catch (_) {}
           return;
         }
       } catch (e) {
-        lastError = e;
-        // The server doesn't answer at all: trying other paths on it won't help.
-        if (e is _NoAnswer) {
+        firstError ??= e;
+        // The server doesn't answer, or says "too busy": trying other paths
+        // on it won't help (and the other paths just say 404).
+        if (e is _NoAnswer || e is _Busy) {
           _endpoint = '';
-          throw PortalException(e.message);
+          throw PortalException((e as PortalException).message);
         }
       }
     }
     _endpoint = '';
     throw PortalException(
-        "Couldn't connect to your provider. Check the link, and make sure your provider has added this device ID: $_mac${lastError != null ? '\n\n($lastError)' : ''}");
+        "Couldn't connect to your provider. Check the link, and make sure your provider has added this device ID: $_mac${firstError != null ? '\n\n($firstError)' : ''}");
   }
 
   Future<void> _handshake() async {
@@ -201,7 +211,7 @@ class Portal {
       _slowUntil = DateTime.now().add(const Duration(seconds: 90));
     }
     if (res.statusCode == 429) {
-      throw PortalException('Your provider is busy (it says SimpleTV asked too fast). Wait a few seconds and try again.');
+      throw _Busy('Your provider is busy right now (it asks devices to slow down). SimpleTV will try again in a moment.');
     }
     final body = res.body;
     final authFailed = res.statusCode == 401 || res.statusCode == 403 || body.contains('Authorization failed');

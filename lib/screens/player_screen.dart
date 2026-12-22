@@ -22,8 +22,10 @@ import '../theme.dart';
 /// screen behind it never flashes up in a strange size.
 /// Android: draw the video straight from the TV's video chip (much smoother
 /// for 4K). Settings → Watching → Smooth 4K can switch it off.
-VideoControllerConfiguration videoConfig() {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && Storage.fastVideo) {
+VideoControllerConfiguration videoConfig({bool live = false}) {
+  // Live TV keeps the normal way: channels change picture size often, and the
+  // direct mode then left green areas in the picture.
+  if (!live && !kIsWeb && defaultTargetPlatform == TargetPlatform.android && Storage.fastVideo) {
     return const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec');
   }
   return const VideoControllerConfiguration();
@@ -103,7 +105,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   late final bool _ownsPlayer = widget.player == null;
   late final Player _player = widget.player ?? Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024));
-  late final VideoController _video = widget.controller ?? VideoController(_player, configuration: videoConfig());
+  late final VideoController _video = widget.controller ?? VideoController(_player, configuration: videoConfig(live: widget.channels != null));
   final FocusNode _focus = FocusNode();
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -140,6 +142,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     if (_ownsPlayer) Players.add(_player);
+    if (_ownsPlayer && _live) Players.tuneForLive(_player);
     TvCanvas.playerOpened();
     if (_touch) {
       // Full screen; turn the phone or tablet whichever way you like.

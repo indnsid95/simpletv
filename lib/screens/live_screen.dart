@@ -42,6 +42,7 @@ class _LiveScreenState extends State<LiveScreen> {
   String _search = '';
   bool _byName = false;
   int _loadSeq = 0;
+  final RemoteJump _jump = RemoteJump();
   int _selected = -1; // the channel playing in the preview box
   int _hl = -1; // the row the remote is on (doesn't play until OK)
   int get _cur => _hl >= 0 && _hl < _items.length ? _hl : _selected;
@@ -65,6 +66,7 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void dispose() {
     _scroll.dispose();
+    _jump.dispose();
     super.dispose();
   }
 
@@ -296,11 +298,11 @@ class _LiveScreenState extends State<LiveScreen> {
           ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SideTab(label: 'FOLDERS', left: true, onTap: _pickFolder),
               const SizedBox(width: 14),
-              SizedBox(width: 500, child: list),
+              _jump.list(SizedBox(width: 500, child: list)),
               const SizedBox(width: 22),
               Expanded(
                 child: _selected >= 0 && _selected < _items.length
-                    ? LivePreview(
+                    ? _jump.panel(LivePreview(
                         key: _preview,
                         channels: _items,
                         index: _selected,
@@ -308,7 +310,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         onIndexChanged: (i) {
                           if (i < _items.length) setState(() => _selected = i);
                         },
-                      )
+                      ))
                     : const Center(
                         child: Text('Pick a channel to preview it.\nPick it again for full screen.',
                             textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5, fontSize: 17))),
@@ -459,7 +461,7 @@ class LivePreview extends StatefulWidget {
 
 class LivePreviewState extends State<LivePreview> {
   final Player _player = Player();
-  late final VideoController _video = VideoController(_player, configuration: videoConfig());
+  late final VideoController _video = VideoController(_player, configuration: videoConfig(live: true));
   List<EpgItem> _epg = const [];
   String _error = '';
   bool _loading = true;
@@ -474,6 +476,7 @@ class LivePreviewState extends State<LivePreview> {
   void initState() {
     super.initState();
     Players.add(_player);
+    Players.tuneForLive(_player);
     _subs.add(_player.stream.error.listen((e) {
       if (mounted && e.isNotEmpty) setState(() => _error = "This channel isn't playing right now.");
     }));

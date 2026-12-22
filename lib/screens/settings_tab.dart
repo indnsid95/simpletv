@@ -220,17 +220,6 @@ class _SettingsTabState extends State<SettingsTab> {
       const SizedBox(height: 20),
       _heading('Watching', Icons.live_tv),
       _section([
-        SwitchListTile(
-          secondary: const Icon(Icons.hd_outlined),
-          title: const Text('Smooth 4K playback'),
-          subtitle: const Text('On: the TV box plays video on its own video chip (smoother 4K). '
-              'Turn off only if a video shows a black picture with sound.'),
-          value: Storage.fastVideo,
-          onChanged: (v) async {
-            await Storage.setFastVideo(v);
-            if (mounted) setState(() {});
-          },
-        ),
         const ListTile(
           leading: Icon(Icons.visibility_outlined),
           title: Text('Hide or show folders'),

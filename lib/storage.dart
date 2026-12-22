@@ -26,8 +26,12 @@ class Storage {
       RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(mac.trim());
 
   // Smooth 4K: Android plays video straight on the video chip.
-  static bool get fastVideo => _p.getBool('fastVideo') ?? true;
+  static bool get fastVideo => true; // always: movies & shows smooth, live TV normal (set in code)
   static Future<void> setFastVideo(bool v) => _p.setBool('fastVideo', v);
+
+  // The provider address that worked last time (tried first next time).
+  static String get workingEndpoint => _p.getString('workingEndpoint') ?? '';
+  static Future<void> setWorkingEndpoint(String v) => _p.setString('workingEndpoint', v);
 
   // Town for the home screen weather ('' = find it automatically).
   static String get weatherCity => _p.getString('weatherCity') ?? '';

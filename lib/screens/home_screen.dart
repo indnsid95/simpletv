@@ -164,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _folder = 0;
   List<Genre> _folders = const [];
   bool _loadingFolders = false;
+  int _autoRetries = 0;
   final FocusNode _focus = FocusNode();
   final ScrollController _folderScroll = ScrollController();
   late final AppLifecycleListener _life;
@@ -222,6 +223,17 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     final f = await FolderCache.get(s);
     if (!mounted || s != _section) return;
+    // Provider hiccup (often right after an update): try again by itself a
+    // few times, waiting a bit longer each time.
+    if (f.isEmpty && FolderCache.lastError[s] != null && _autoRetries < 3) {
+      final wait = const [5, 15, 30][_autoRetries];
+      _autoRetries++;
+      Future.delayed(Duration(seconds: wait), () {
+        if (mounted && s == _section && _folders.isEmpty && !_loadingFolders) _loadFolders();
+      });
+    } else if (f.isNotEmpty) {
+      _autoRetries = 0;
+    }
     setState(() {
       _folders = f;
       _loadingFolders = false;
