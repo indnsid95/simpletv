@@ -26,7 +26,7 @@ class Storage {
       RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(mac.trim());
 
   // Smooth 4K: Android plays video straight on the video chip.
-  static bool get fastVideo => true; // always: movies & shows smooth, live TV normal (set in code)
+  static bool get fastVideo => false; // direct video-chip mode off: it caused green areas and a crash
   static Future<void> setFastVideo(bool v) => _p.setBool('fastVideo', v);
 
   // The provider address that worked last time (tried first next time).

@@ -52,7 +52,11 @@ class TvCanvas extends StatelessWidget {
       if (box.maxWidth <= 0 || box.maxHeight <= 0 || !box.maxWidth.isFinite || !box.maxHeight.isFinite) return child;
       // A phone held upright gets its own phone layout (no scaling), and a
       // playing video gets the real screen.
-      if (box.maxHeight > box.maxWidth || fullScreen) return child;
+      // Phones / tablets: a playing video gets the real screen (bigger touch
+      // buttons). TVs (remote in use) keep one layout the whole time: switching
+      // made the whole app redraw on Back (lag), and moved the video around.
+      final remote = FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+      if (box.maxHeight > box.maxWidth || (fullScreen && !remote)) return child;
       final mq = MediaQuery.of(context);
       // Keep the screen's shape (no black bars on wide screens), but never
       // narrower than a TV layout needs.
@@ -137,6 +141,15 @@ class SimpleTvApp extends StatelessWidget {
           focusColor: Colors.white24,
           appBarTheme: const AppBarTheme(backgroundColor: AppColors.bgDeep, foregroundColor: Colors.white, elevation: 0, scrolledUnderElevation: 0),
           bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Color(0xFF123F80)),
+          // Quick, light screen changes (a short fade) instead of the slower
+          // zoom: feels snappier with a remote and costs the TV box less.
+          pageTransitionsTheme: const PageTransitionsTheme(builders: {
+            TargetPlatform.android: _QuickFade(),
+            TargetPlatform.iOS: _QuickFade(),
+            TargetPlatform.linux: _QuickFade(),
+            TargetPlatform.windows: _QuickFade(),
+            TargetPlatform.macOS: _QuickFade(),
+          }),
           // Pop-ups sit at the top so the on-screen keyboard can't cover them (TVs).
           dialogTheme: const DialogThemeData(alignment: Alignment.topCenter),
           // Remote: the button you're on turns white with a gold edge, so it's
@@ -184,4 +197,19 @@ ButtonStyle remoteFocus(ButtonStyle base) {
     iconColor: WidgetStateProperty.resolveWith((s) => f(s) ? AppColors.selectedText : base.iconColor?.resolve(s)),
     side: WidgetStateProperty.resolveWith((s) => f(s) ? const BorderSide(color: AppColors.gold, width: 3) : base.side?.resolve(s)),
   );
+}
+
+
+class _QuickFade extends PageTransitionsBuilder {
+  const _QuickFade();
+
+  // Newer Flutter asks the transition how long it takes.
+  Duration get transitionDuration => const Duration(milliseconds: 140);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 120);
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
+      Animation<double> secondaryAnimation, Widget child) {
+    return FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut), child: child);
+  }
 }
