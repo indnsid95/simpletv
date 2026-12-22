@@ -220,8 +220,11 @@ class ClassicScaffold extends StatelessWidget {
     // Your own remote buttons (Settings → Remote buttons) come first.
     final own = RemoteKeys.handle(e, [for (var i = 0; i < 4; i++) i < keys.length ? keys[i].onTap : null]);
     if (own == KeyEventResult.handled) return own;
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    // Android acts on Back when the button is let go: swallow that too, or
+    // Back goes back two screens.
+    if (e is! KeyDownEvent && isBackKey(k)) return KeyEventResult.handled;
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.browserBack) {
       _back(context);
       return KeyEventResult.handled;
@@ -695,3 +698,8 @@ Future<bool> manageFolders(BuildContext context, String sectionKey, String title
   await Storage.setHidden(sectionKey, r);
   return true;
 }
+
+
+/// The remote's Back button (and Esc on keyboards).
+bool isBackKey(LogicalKeyboardKey k) =>
+    k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.browserBack;

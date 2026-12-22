@@ -20,6 +20,15 @@ import '../theme.dart';
 
 /// Opens the player straight away, with no slide/zoom animation, so the
 /// screen behind it never flashes up in a strange size.
+/// Android: draw the video straight from the TV's video chip (much smoother
+/// for 4K). Settings → Watching → Smooth 4K can switch it off.
+VideoControllerConfiguration videoConfig() {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && Storage.fastVideo) {
+    return const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec');
+  }
+  return const VideoControllerConfiguration();
+}
+
 Route<T> playerRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
       opaque: true,
       transitionDuration: Duration.zero,
@@ -94,7 +103,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   late final bool _ownsPlayer = widget.player == null;
   late final Player _player = widget.player ?? Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024));
-  late final VideoController _video = widget.controller ?? VideoController(_player);
+  late final VideoController _video = widget.controller ?? VideoController(_player, configuration: videoConfig());
   final FocusNode _focus = FocusNode();
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -230,6 +239,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final isFile = !url.startsWith('http') && !url.startsWith('rtmp') && !url.startsWith('rtsp');
       widget.entry?.onStart?.call();
       await _player.open(Media(url, httpHeaders: isFile ? const {} : Portal.instance.streamHeaders));
+      // No subtitles in SimpleTV.
+      try {
+        await _player.setSubtitleTrack(SubtitleTrack.no());
+      } catch (_) {}
       // Pick up where you stopped.
       final at = !_live && widget.resumeKey.isNotEmpty ? Storage.position(widget.resumeKey) : 0;
       if (at > 0) {
@@ -313,32 +326,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _playNext();
   }
 
-  /// Audio languages and subtitles in the stream, plus subtitles found online.
+  /// Audio languages in the stream (only shown when there's more than one).
   Future<void> _audioAndSubtitles() async {
-    final t = _player.state.tracks;
-    final audio = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
-    final subs = t.subtitle.where((a) => a.id != 'auto' && a.id != 'no').toList();
-    final curA = _player.state.track.audio.id, curS = _player.state.track.subtitle.id;
-    String name(String? title, String? lang, int i, String kind) {
+    final audio = _player.state.tracks.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
+    if (audio.length < 2) {
+      toast(context, 'This video has only one audio language.');
+      return;
+    }
+    final curA = _player.state.track.audio.id;
+    String name(String? title, String? lang, int i) {
       final parts = [if ((lang ?? '').isNotEmpty) lang!.toUpperCase(), if ((title ?? '').isNotEmpty) title!];
-      return parts.isEmpty ? '$kind ${i + 1}' : parts.join(' · ');
+      return parts.isEmpty ? 'Track ${i + 1}' : parts.join(' · ');
     }
 
-    final id = await showFolderPicker(context, title: 'AUDIO & SUBTITLES', selected: 's:$curS', folders: [
-      for (var i = 0; i < audio.length; i++) ('a:${audio[i].id}', '${audio[i].id == curA ? '✓ ' : ''}Audio: ${name(audio[i].title, audio[i].language, i, 'Track')}'),
-      ('s:no', '${curS == 'no' || curS == 'auto' ? '✓ ' : ''}Subtitles: Off'),
-      for (var i = 0; i < subs.length; i++) ('s:${subs[i].id}', '${subs[i].id == curS ? '✓ ' : ''}Subtitles: ${name(subs[i].title, subs[i].language, i, 'Subtitles')}'),
-      ('online', '🔍 Find subtitles online…'),
+    final id = await showFolderPicker(context, title: 'AUDIO', selected: curA, folders: [
+      for (var i = 0; i < audio.length; i++) (audio[i].id, '${audio[i].id == curA ? '✓ ' : ''}${name(audio[i].title, audio[i].language, i)}'),
     ]);
     if (id == null || !mounted) return;
-    if (id == 'online') return _findOnline();
-    if (id.startsWith('a:')) {
-      await _player.setAudioTrack(audio.firstWhere((a) => a.id == id.substring(2)));
-    } else if (id == 's:no') {
-      await _player.setSubtitleTrack(SubtitleTrack.no());
-    } else {
-      await _player.setSubtitleTrack(subs.firstWhere((a) => a.id == id.substring(2)));
-    }
+    await _player.setAudioTrack(audio.firstWhere((a) => a.id == id));
   }
 
   Future<void> _findOnline() async {
@@ -552,8 +557,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    // Swallow the Back release too (Android would go back a second screen).
+    if (e is! KeyDownEvent && (isBackKey(k) || k == LogicalKeyboardKey.backspace)) return KeyEventResult.handled;
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
     if (!_live && _touch) return _vodKey(k);
     if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.browserBack) {
       _close();
@@ -900,7 +907,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         }),
                         const SizedBox(width: 18),
                         _CtlButton(icon: Icons.speed, label: 'Speed ${_rateLabel(_player.state.rate)}', onTap: _pickSpeed),
-                        _CtlButton(icon: Icons.subtitles_outlined, label: 'Audio & Subtitles', onTap: _audioAndSubtitles),
+                        _CtlButton(icon: Icons.volume_up_outlined, label: 'Audio', onTap: _audioAndSubtitles),
                         _CtlButton(icon: Icons.high_quality_outlined, label: 'Quality: $_qualityLabel', onTap: _pickQuality),
                         // Casting: phones and tablets only (not TVs / remotes).
                         if (!_usingRemote) _CtlButton(icon: Icons.cast, label: 'Cast', onTap: _startCast),

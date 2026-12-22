@@ -457,7 +457,7 @@ class LivePreview extends StatefulWidget {
 
 class LivePreviewState extends State<LivePreview> {
   final Player _player = Player();
-  late final VideoController _video = VideoController(_player);
+  late final VideoController _video = VideoController(_player, configuration: videoConfig());
   List<EpgItem> _epg = const [];
   String _error = '';
   bool _loading = true;

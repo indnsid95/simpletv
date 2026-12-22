@@ -25,6 +25,10 @@ class Storage {
   static bool isValidMac(String mac) =>
       RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(mac.trim());
 
+  // Smooth 4K: Android plays video straight on the video chip.
+  static bool get fastVideo => _p.getBool('fastVideo') ?? true;
+  static Future<void> setFastVideo(bool v) => _p.setBool('fastVideo', v);
+
   // Town for the home screen weather ('' = find it automatically).
   static String get weatherCity => _p.getString('weatherCity') ?? '';
   static Future<void> setWeatherCity(String v) => _p.setString('weatherCity', v.trim());

@@ -41,7 +41,13 @@ class TvCanvas extends StatelessWidget {
     return ValueListenableBuilder<int>(valueListenable: players, builder: (context, open, _) => _scaled(context, open > 0));
   }
 
+  // Keeps the app's screens (and the list of screens you came through) alive
+  // when switching between TV-size and full-size, e.g. opening / closing a
+  // video or turning a phone. Without it, Back after a video went home.
+  static final GlobalKey _keep = GlobalKey(debugLabel: 'screens');
+
   Widget _scaled(BuildContext context, bool fullScreen) {
+    final child = KeyedSubtree(key: _keep, child: this.child);
     return LayoutBuilder(builder: (context, box) {
       if (box.maxWidth <= 0 || box.maxHeight <= 0 || !box.maxWidth.isFinite || !box.maxHeight.isFinite) return child;
       // A phone held upright gets its own phone layout (no scaling), and a
