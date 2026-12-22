@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../config.dart';
 import '../downloads.dart';
 import '../kodi.dart';
+import '../players.dart';
+import '../portal.dart';
 import '../storage.dart';
 import '../subtitles.dart';
 import '../remote_keys.dart';
@@ -161,6 +163,15 @@ class _SettingsTabState extends State<SettingsTab> {
   @override
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+      // Quick fixes, always at the top.
+      Row(children: [
+        Expanded(child: _bigAction(Icons.refresh, 'Reload portal', 'Reconnects to your provider', _reloadPortal, first: true)),
+        const SizedBox(width: 10),
+        Expanded(child: _bigAction(Icons.restart_alt, 'Restart app', 'Starts SimpleTV fresh', _restartApp)),
+        const SizedBox(width: 10),
+        Expanded(child: _bigAction(Icons.power_settings_new, 'Exit app', 'Stops everything and closes', _exitApp)),
+      ]),
+      const SizedBox(height: 22),
       _heading('My provider', Icons.account_circle_outlined),
       _section([
         if (Storage.kind == 'm3u')
@@ -301,6 +312,60 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
       ]),
     ]);
+  }
+
+  Widget _bigAction(IconData icon, String title, String sub, Future<void> Function() onTap, {bool first = false}) => Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          autofocus: first,
+          borderRadius: BorderRadius.circular(14),
+          focusColor: Colors.white24,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+            child: Column(children: [
+              Icon(icon, color: AppColors.gold, size: 30),
+              const SizedBox(height: 6),
+              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+              const SizedBox(height: 2),
+              Text(sub, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            ]),
+          ),
+        ),
+      );
+
+  /// Drops everything loaded from the provider and connects again.
+  Future<void> _reloadPortal() async {
+    await Players.stopAll();
+    FolderCache.clear();
+    if (!mounted) return;
+    toast(context, 'Reconnecting to your provider…');
+    try {
+      await Portal.instance.connect(force: true);
+      if (mounted) toast(context, 'Portal reloaded. Channels, movies and shows will load fresh.');
+    } catch (e) {
+      if (mounted) toast(context, "Couldn't reach your provider: ${e is PortalException ? e.message : e}");
+    }
+  }
+
+  /// Like closing and opening SimpleTV again.
+  Future<void> _restartApp() async {
+    await Players.stopAll();
+    FolderCache.clear();
+    try {
+      await Portal.instance.connect(force: true);
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      PageRouteBuilder(pageBuilder: (_, __, ___) => const HomeScreen(), transitionDuration: Duration.zero),
+      (_) => false,
+    );
+  }
+
+  Future<void> _exitApp() async {
+    await Players.stopAll();
+    await SystemNavigator.pop();
   }
 
   Widget _heading(String text, IconData icon) => Padding(

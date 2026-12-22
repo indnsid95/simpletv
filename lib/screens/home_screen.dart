@@ -279,12 +279,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final wide = !isPhonePortrait(context); // upright phones get the phone home screen
-    // Back on the home screen asks before leaving (instead of closing the app).
+    // Back on the home screen does nothing: SimpleTV never closes on Back.
+    // (Use the remote's Home button to leave.)
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _askExit();
-      },
       child: Scaffold(
         backgroundColor: AppColors.bgDeep,
         body: ClassicBackground(
