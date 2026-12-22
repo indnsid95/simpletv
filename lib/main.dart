@@ -131,6 +131,8 @@ class SimpleTvApp extends StatelessWidget {
           focusColor: Colors.white24,
           appBarTheme: const AppBarTheme(backgroundColor: AppColors.bgDeep, foregroundColor: Colors.white, elevation: 0, scrolledUnderElevation: 0),
           bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Color(0xFF123F80)),
+          // Pop-ups sit at the top so the on-screen keyboard can't cover them (TVs).
+          dialogTheme: const DialogThemeData(alignment: Alignment.topCenter),
           filledButtonTheme: FilledButtonThemeData(
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF3D7BE0),

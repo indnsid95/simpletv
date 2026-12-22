@@ -100,8 +100,7 @@ class DownloadsTab extends StatelessWidget {
           if (progress != null) Padding(padding: const EdgeInsets.only(top: 6), child: progress),
         ]),
         onTap: t.status == DlStatus.done
-            ? () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => PlayerScreen.vod(title: '${t.group} · ${t.title}', resolve: () async => t.filePath),
+            ? () => Navigator.of(context).push(playerRoute((_) => PlayerScreen.vod(title: '${t.group} · ${t.title}', resolve: () async => t.filePath),
                 ))
             : null,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),

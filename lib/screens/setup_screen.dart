@@ -110,6 +110,7 @@ class _SetupScreenState extends State<SetupScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        alignment: Alignment.topCenter,
         title: const Text('Change device ID'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Only change this if your provider already has a different ID for you.', style: TextStyle(color: AppColors.muted)),
@@ -164,15 +165,15 @@ class _SetupScreenState extends State<SetupScreen> {
                   _Card(children: [
                     const _Label('SERVER LINK'),
                     const SizedBox(height: 8),
-                    TextField(controller: _xtUrl, keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(hintText: 'http://server.com:8080')),
+                    _TypeField(controller: _xtUrl, title: 'Server link', hint: 'http://server.com:8080', url: true, onChanged: () => setState(() {})),
                     const SizedBox(height: 14),
                     const _Label('USERNAME'),
                     const SizedBox(height: 8),
-                    TextField(controller: _xtUser, autocorrect: false, enableSuggestions: false),
+                    _TypeField(controller: _xtUser, title: 'Username', hint: 'Your username', onChanged: () => setState(() {})),
                     const SizedBox(height: 14),
                     const _Label('PASSWORD'),
                     const SizedBox(height: 8),
-                    TextField(controller: _xtPass, obscureText: true, autocorrect: false, enableSuggestions: false, onSubmitted: (_) => _start()),
+                    _TypeField(controller: _xtPass, title: 'Password', hint: 'Your password', secret: true, onChanged: () => setState(() {})),
                     const SizedBox(height: 8),
                     const Text("The same details you'd type into Kodi or TiviMate. They stay on this device.", style: TextStyle(color: AppColors.muted, height: 1.4)),
                   ]),
@@ -180,7 +181,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   _Card(children: [
                     const _Label('PLAYLIST LINK'),
                     const SizedBox(height: 8),
-                    TextField(controller: _m3u, keyboardType: TextInputType.url, autocorrect: false, onSubmitted: (_) => _start(), decoration: const InputDecoration(hintText: 'http://example.com/playlist.m3u')),
+                    _TypeField(controller: _m3u, title: 'Playlist link', hint: 'http://example.com/playlist.m3u', url: true, onChanged: () => setState(() {})),
                     const SizedBox(height: 8),
                     const Text('Any playlist link works, even one without .m3u in it. No device ID, username or password needed.', style: TextStyle(color: AppColors.muted, height: 1.4)),
                   ]),
@@ -188,7 +189,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 _Card(children: [
                   const _Label('STEP 1 · YOUR DEVICE ID'),
                   const SizedBox(height: 10),
-                  SelectableText(Storage.mac, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: 1)),
+                  Text(Storage.mac, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: 1)),
                   const SizedBox(height: 8),
                   const Text('Send this to your IPTV provider so they can turn on your account.', style: TextStyle(color: AppColors.muted, height: 1.4)),
                   const SizedBox(height: 12),
@@ -219,13 +220,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 _Card(children: [
                   const _Label('STEP 2 · PROVIDER LINK'),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: _url,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    onSubmitted: (_) => _start(),
-                    decoration: const InputDecoration(hintText: 'http://your-provider.com/c/'),
-                  ),
+                  _TypeField(controller: _url, title: 'Provider link', hint: 'http://your-provider.com/c/', url: true, onChanged: () => setState(() {})),
                   const SizedBox(height: 8),
                   const Text('Paste the link your provider gave you.', style: TextStyle(color: AppColors.muted)),
                 ]),
@@ -288,4 +283,106 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted, letterSpacing: 0.6));
+}
+
+
+/// A box that shows what's typed. Tapping it (or OK on a remote) opens a
+/// typing box at the TOP of the screen, so the on-screen keyboard never
+/// covers what you're typing (it used to on TVs).
+class _TypeField extends StatefulWidget {
+  final TextEditingController controller;
+  final String title;
+  final String hint;
+  final bool url;
+  final bool secret;
+  final VoidCallback onChanged;
+  const _TypeField({required this.controller, required this.title, required this.hint, this.url = false, this.secret = false, required this.onChanged});
+  @override
+  State<_TypeField> createState() => _TypeFieldState();
+}
+
+class _TypeFieldState extends State<_TypeField> {
+  bool _focused = false;
+
+  Future<void> _edit() async {
+    final result = await typeText(context, title: widget.title, hint: widget.hint, initial: widget.controller.text, url: widget.url, secret: widget.secret);
+    if (result == null) return;
+    widget.controller.text = result.trim();
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.controller.text;
+    final shown = t.isEmpty ? widget.hint : (widget.secret ? '•' * t.length : t);
+    return InkWell(
+      onTap: _edit,
+      onFocusChange: (f) => setState(() => _focused = f),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: _focused ? Colors.white : const Color(0x22FFFFFF),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: _focused ? AppColors.gold : AppColors.border, width: _focused ? 3 : 1),
+        ),
+        child: Row(children: [
+          Expanded(
+            child: Text(
+              shown,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                color: _focused ? AppColors.selectedText : (t.isEmpty ? AppColors.muted : Colors.white),
+              ),
+            ),
+          ),
+          Icon(Icons.edit, size: 18, color: _focused ? AppColors.selectedText : AppColors.muted),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Typing box pinned to the top of the screen, big text, with Done.
+Future<String?> typeText(BuildContext context,
+    {required String title, String hint = '', String initial = '', bool url = false, bool secret = false}) {
+  final c = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => Dialog(
+      alignment: Alignment.topCenter,
+      insetPadding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      backgroundColor: AppColors.surface,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 700),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: c,
+              autofocus: true,
+              obscureText: secret,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: url ? TextInputType.url : TextInputType.text,
+              textInputAction: TextInputAction.done,
+              style: const TextStyle(fontSize: 20, color: Colors.white),
+              decoration: InputDecoration(hintText: hint, hintStyle: const TextStyle(color: AppColors.muted)),
+              onSubmitted: (v) => Navigator.pop(ctx, v),
+            ),
+            const SizedBox(height: 8),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Done')),
+            ]),
+          ]),
+        ),
+      ),
+    ),
+  );
 }

@@ -498,7 +498,7 @@ Future<String> _movieUrl(VodItem m, {bool download = false}) async {
 
 void playMovie(BuildContext context, VodItem m) {
   VodLists.markRecent(false, m);
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen.vod(title: m.name, resolve: () => _movieUrl(m), resumeKey: 'm:${m.id}')));
+  Navigator.of(context).push(playerRoute((_) => PlayerScreen.vod(title: m.name, resolve: () => _movieUrl(m), resumeKey: 'm:${m.id}')));
 }
 
 void downloadMovie(BuildContext context, VodItem m) {
@@ -603,7 +603,7 @@ class MovieSheet extends StatelessWidget {
               final nav = Navigator.of(context);
               nav.pop();
               VodLists.markRecent(false, movie);
-              nav.push(MaterialPageRoute(builder: (_) => PlayerScreen.vod(title: movie.name, resolve: () => _movieUrl(movie), resumeKey: 'm:${movie.id}')));
+              nav.push(playerRoute((_) => PlayerScreen.vod(title: movie.name, resolve: () => _movieUrl(movie), resumeKey: 'm:${movie.id}')));
             },
             icon: const Icon(Icons.play_arrow),
             label: const Text('PLAY'),

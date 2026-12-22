@@ -22,8 +22,7 @@ void playFavEpisode(BuildContext context, Map e) {
   final show = '${e['show']}', sid = '${e['sid']}', scmd = '${e['scmd'] ?? ''}';
   final ep = (e['ep'] as num?)?.toInt() ?? 1;
   final direct = e['direct'] == true;
-  Navigator.of(context).push(MaterialPageRoute(
-    builder: (_) => PlayerScreen.vod(
+  Navigator.of(context).push(playerRoute((_) => PlayerScreen.vod(
       title: '${e['name']}',
       resolve: () => direct ? Future.value(scmd) : Portal.instance.vodUrl(scmd, episode: ep, movieId: show, seasonId: sid),
       resumeKey: 'e:$show:$sid:$ep',
@@ -258,7 +257,7 @@ class _ShowBodyState extends State<ShowBody> {
   Future<void> _playAt(int si, int ei) async {
     final e = await _entry(si, ei);
     if (e == null || !mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen.next(entry: e)));
+    await Navigator.of(context).push(playerRoute((_) => PlayerScreen.next(entry: e)));
     if (!mounted) return;
     final spot = await _resumeSpot();
     if (mounted) setState(() => _continue = spot);

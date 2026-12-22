@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import '../config.dart';
 import '../downloads.dart';
 import '../models.dart';
+import '../players.dart';
 import '../portal.dart';
 import '../kodi.dart';
 import '../storage.dart';
 import '../theme.dart';
 import '../updater.dart';
+import '../weather.dart';
 import 'downloads_tab.dart';
 import 'live_screen.dart';
 import 'settings_tab.dart';
@@ -43,11 +45,7 @@ const _browserTile = _Tile(Section.browser, 'WEB BROWSER', Icons.public, [Color(
 List<_Tile> get _tiles => [
       for (final t in _baseTiles)
         if (t.section != Section.settings) t,
-      if (Storage.showKodiTile) _kodiTile,
-      if (Storage.showBrowserTile) _browserTile,
-      for (final w in Storage.sites)
-        _Tile(Section.site, '${w['name'] ?? 'WEBSITE'}'.toUpperCase(), Icons.language,
-            const [Color(0xFFE3B6FF), Color(0xFF9B51E0), Color(0xFF3F1670)], url: '${w['url'] ?? ''}'),
+      // (Kodi, web browser and website tiles were taken out to keep things simple.)
       _baseTiles.last,
 ];
 
@@ -158,22 +156,52 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loadingFolders = false;
   final FocusNode _focus = FocusNode();
   final ScrollController _folderScroll = ScrollController();
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
+    // Pressing Home / switching apps pauses the video; closing the app stops
+    // every player so your provider's connection is freed.
+    _life = AppLifecycleListener(
+      onHide: () => Players.pauseAll(),
+      onDetach: () => Players.stopAll(),
+    );
     _loadFolders();
     WidgetsBinding.instance.addPostFrameCallback((_) => Updater.checkAndPrompt(context));
   }
 
   @override
   void dispose() {
+    _life.dispose();
     _focus.dispose();
     _folderScroll.dispose();
     super.dispose();
   }
 
   Section get _section => _tiles[_ti].section;
+
+  bool _asking = false;
+  Future<void> _askExit() async {
+    if (_asking) return;
+    _asking = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Exit SimpleTV?', style: TextStyle(color: Colors.white)),
+        actions: [
+          FilledButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Exit')),
+        ],
+      ),
+    );
+    _asking = false;
+    if (leave == true) {
+      await Players.stopAll();
+      await SystemNavigator.pop();
+    }
+  }
 
   Future<void> _loadFolders() async {
     final s = _section;
@@ -251,10 +279,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final wide = !isPhonePortrait(context); // upright phones get the phone home screen
-    return Scaffold(
-      backgroundColor: AppColors.bgDeep,
-      body: ClassicBackground(
-        child: SafeArea(child: wide ? _wide(size) : _phone()),
+    // Back on the home screen asks before leaving (instead of closing the app).
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askExit();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bgDeep,
+        body: ClassicBackground(
+          child: SafeArea(child: wide ? _wide(size) : _phone()),
+        ),
       ),
     );
   }
@@ -282,8 +317,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
           Positioned(right: 0, top: 26, child: _DateBar()),
-          // Right: last watched + downloads
-          Positioned(right: 40, top: 92, width: 250, child: _InfoBox(onOpenDownloads: () => openSection(context, Section.downloads))),
+          // Right: the weather (now, the next hours, the next days)
+          const Positioned(right: 40, top: 92, width: 250, child: WeatherBox()),
           // Folder pop-up above the middle tile
           Positioned(
             left: 0,

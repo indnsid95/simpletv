@@ -18,6 +18,8 @@ def patch_android():
         '    <uses-permission android:name="android.permission.INTERNET"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
         '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
+        '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n'
+        '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>\n'
         '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
         '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
     )
@@ -33,6 +35,11 @@ def patch_android():
         )
     if "requestLegacyExternalStorage" not in s:
         s = s.replace("<application", '<application\n        android:requestLegacyExternalStorage="true"', 1)
+
+    # Back button: old-style handling, so Back goes to the previous screen
+    # instead of closing the app (newer Android "predictive back" skips the app).
+    s = re.sub(r'\s*android:enableOnBackInvokedCallback="[^"]*"', "", s)
+    s = s.replace("<application", '<application\n        android:enableOnBackInvokedCallback="false"', 1)
 
     # App name, plain http links, Android TV banner.
     s = re.sub(r'android:label="[^"]*"', 'android:label="SimpleTV"', s, count=1)
@@ -71,6 +78,53 @@ def patch_android():
 
     f.write_text(s, encoding="utf-8")
     print("Android manifest patched")
+
+
+MAIN_ACTIVITY = """package %s
+
+import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Bundle
+import io.flutter.embedding.android.FlutterActivity
+
+// Keeps Wi-Fi listening for Chromecasts while SimpleTV is open
+// (Android drops those "who's there?" replies otherwise).
+class MainActivity : FlutterActivity() {
+    private var lock: WifiManager.MulticastLock? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            lock = wifi.createMulticastLock("simpletv-cast")
+            lock?.setReferenceCounted(false)
+            lock?.acquire()
+        } catch (e: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            lock?.release()
+        } catch (e: Exception) {
+        }
+        super.onDestroy()
+    }
+}
+"""
+
+
+def patch_android_activity():
+    for f in (ROOT / "android/app/src/main").rglob("MainActivity.kt"):
+        s = f.read_text(encoding="utf-8")
+        if "MulticastLock" in s:
+            return
+        m = re.search(r"^package\s+([\w.]+)", s, flags=re.M)
+        if not m:
+            return
+        f.write_text(MAIN_ACTIVITY % m.group(1), encoding="utf-8")
+        print("Chromecast search enabled in", f)
+        return
 
 
 def patch_android_gradle():
@@ -130,7 +184,8 @@ def patch_ios():
         ("CFBundleDisplayName", "<string>SimpleTV</string>"),
         ("UIFileSharingEnabled", "<true/>"),
         ("LSSupportsOpeningDocumentsInPlace", "<true/>"),
-        ("NSLocalNetworkUsageDescription", "<string>SimpleTV looks for your home computer to share updates.</string>"),
+        ("NSLocalNetworkUsageDescription", "<string>SimpleTV looks for your home computer and your Chromecast.</string>"),
+        ("NSBonjourServices", "<array>\n\t\t<string>_googlecast._tcp</string>\n\t</array>"),
     ])
     s = (ROOT / "ios/Runner/Info.plist").read_text(encoding="utf-8")
     s = re.sub(r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)", r"\1SimpleTV\2", s)
@@ -150,6 +205,7 @@ if __name__ == "__main__":
     if target == "android":
         patch_android()
         patch_android_gradle()
+        patch_android_activity()
     elif target == "macos":
         patch_macos()
         _plist_add("macos/Runner/Info.plist", [

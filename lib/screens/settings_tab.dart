@@ -8,6 +8,7 @@ import '../storage.dart';
 import '../subtitles.dart';
 import '../remote_keys.dart';
 import '../updater.dart';
+import '../weather.dart';
 import '../theme.dart';
 import 'home_screen.dart';
 import 'setup_screen.dart';
@@ -160,6 +161,7 @@ class _SettingsTabState extends State<SettingsTab> {
   @override
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+      _heading('My provider', Icons.account_circle_outlined),
       _section([
         if (Storage.kind == 'm3u')
           ListTile(
@@ -204,7 +206,8 @@ class _SettingsTabState extends State<SettingsTab> {
           onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const SetupScreen()), (_) => false),
         ),
       ]),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
+      _heading('Watching', Icons.live_tv),
       _section([
         const ListTile(
           leading: Icon(Icons.visibility_outlined),
@@ -225,9 +228,6 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
           ]),
         ),
-      ]),
-      const SizedBox(height: 16),
-      _section([
         ListTile(
           leading: const Icon(Icons.subtitles_outlined),
           title: const Text('Subtitles from the internet'),
@@ -238,96 +238,15 @@ class _SettingsTabState extends State<SettingsTab> {
           onTap: _subtitleSettings,
         ),
       ]),
-      const SizedBox(height: 16),
-      _section([
-        const ListTile(
-          leading: Icon(Icons.language),
-          title: Text('My websites'),
-          subtitle: Text('Each one gets its own tile on the home screen. On TV boxes it opens inside SimpleTV: '
-              'arrows move a pointer, OK clicks, Back goes back.'),
-        ),
-        for (final w in Storage.sites)
-          ListTile(
-            contentPadding: const EdgeInsets.only(left: 72, right: 8),
-            title: Text('${w['name']}'),
-            subtitle: Text('${w['url']}', maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: IconButton(
-              tooltip: 'Remove',
-              icon: const Icon(Icons.delete_outline, color: Colors.white),
-              onPressed: () async {
-                await Storage.setSites(Storage.sites.where((x) => x['url'] != w['url']).toList());
-                if (mounted) setState(() {});
-              },
-            ),
-          ),
-        ListTile(
-          contentPadding: const EdgeInsets.only(left: 72, right: 16),
-          title: const Text('+ Add a website'),
-          onTap: _addSite,
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.extension),
-          title: const Text('Kodi tile on the home screen'),
-          subtitle: const Text('Off = hidden from the home screen.'),
-          value: Storage.showKodiTile,
-          onChanged: (v) async {
-            await Storage.setShowKodiTile(v);
-            if (mounted) setState(() {});
-          },
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.public),
-          title: const Text('Web browser tile on the home screen'),
-          subtitle: const Text('Off = hidden from the home screen.'),
-          value: Storage.showBrowserTile,
-          onChanged: (v) async {
-            await Storage.setShowBrowserTile(v);
-            if (mounted) setState(() {});
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.open_in_new),
-          title: const Text('Open Kodi'),
-          subtitle: const Text('For services that only work in Kodi. Quit Kodi to come back here.'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final msg = await openKodi();
-            if (msg != null && mounted) toast(context, msg);
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.public),
-          title: const Text('Open web browser'),
-          subtitle: const Text('Chromium, Chrome or your usual browser.'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            var msg = await openBrowser();
-            if (msg == 'NO_BROWSER' && mounted) {
-              final yes = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  backgroundColor: AppColors.surface,
-                  title: const Text('No web browser yet'),
-                  content: const Text('Install Chromium now? It downloads from the internet and takes a few minutes.'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now', style: TextStyle(color: Colors.white))),
-                    FilledButton(autofocus: true, onPressed: () => Navigator.pop(c, true), child: const Text('Install Chromium')),
-                  ],
-                ),
-              );
-              msg = yes == true ? await openBrowser(installIfMissing: true) : null;
-            }
-            if (msg != null && mounted) toast(context, msg);
-          },
-        ),
-      ]),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
+      _heading('Remote control', Icons.settings_remote),
       _section([
         const ListTile(
           leading: Icon(Icons.settings_remote),
-          title: Text('Remote buttons'),
-          subtitle: Text('Choose remote buttons for the four options at the bottom of the screen. '
-              'A quick press or a hold both work. Home can\'t be used (Android keeps it).'),
+          title: Text('Your remote buttons'),
+          subtitle: Text('The 4 coloured boxes at the bottom of every screen are shortcuts (like VIEW or FAVORITE). '
+              'Pick one below, press OK, then press the button on your remote you want for it — '
+              'a quick press or a long hold. Home can\'t be used (Android keeps it).'),
         ),
         for (var i = 0; i < 4; i++)
           ListTile(
@@ -340,8 +259,33 @@ class _SettingsTabState extends State<SettingsTab> {
             },
           ),
       ]),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
+      _heading('Home screen', Icons.home_outlined),
       _section([
+        ListTile(
+          leading: const Icon(Icons.wb_sunny_outlined),
+          title: const Text('Weather location'),
+          subtitle: Text(Storage.weatherCity.isEmpty ? 'Automatic (from your internet connection)' : Storage.weatherCity),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            final v = await typeText(context, title: 'Weather location', hint: 'Town or city — leave empty for automatic', initial: Storage.weatherCity);
+            if (v == null) return;
+            await Storage.setWeatherCity(v);
+            await Weather.get(force: true);
+            if (mounted) setState(() {});
+          },
+        ),
+      ]),
+      const SizedBox(height: 20),
+      _heading('Downloads & updates', Icons.system_update),
+      _section([
+        ListTile(
+          leading: const Icon(Icons.folder_open),
+          title: const Text('Download location'),
+          subtitle: Text(_folder.isEmpty ? '…' : _folder),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _pickDownloadPlace,
+        ),
         ListTile(
           leading: const Icon(Icons.system_update),
           title: const Text('Check for updates'),
@@ -355,16 +299,18 @@ class _SettingsTabState extends State<SettingsTab> {
           onTap: _findHome,
           trailing: IconButton(tooltip: 'Type an address', icon: const Icon(Icons.edit), onPressed: _editHome),
         ),
-        ListTile(
-          leading: const Icon(Icons.folder_open),
-          title: const Text('Download location'),
-          subtitle: Text(_folder.isEmpty ? '…' : _folder),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _pickDownloadPlace,
-        ),
       ]),
     ]);
   }
+
+  Widget _heading(String text, IconData icon) => Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        child: Row(children: [
+          Icon(icon, color: AppColors.gold, size: 20),
+          const SizedBox(width: 8),
+          Text(text.toUpperCase(), style: const TextStyle(color: AppColors.gold, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+        ]),
+      );
 
   Widget _section(List<Widget> children) => Card(
         color: AppColors.surface,

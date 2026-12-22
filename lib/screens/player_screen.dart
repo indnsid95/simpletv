@@ -6,15 +6,27 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../cast.dart';
 import '../config.dart';
 import '../main.dart' show TvCanvas;
 import '../models.dart';
+import '../players.dart';
 import '../portal.dart';
 import '../storage.dart';
 import '../subtitles.dart';
 import '../theme.dart';
 
 /// One movie or episode to play, and (for shows) how to get the next one.
+
+/// Opens the player straight away, with no slide/zoom animation, so the
+/// screen behind it never flashes up in a strange size.
+Route<T> playerRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
+      opaque: true,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (context, _, __) => builder(context),
+    );
+
 class VodNext {
   final String title;
   final Future<String> Function() resolve;
@@ -91,7 +103,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String _error = '';
   String _details = '';
   String _lastUrl = '';
+  CastSession? _cast; // playing on a Chromecast
+  Timer? _castTick;
   bool _overlay = true;
+  final FocusNode _playBtn = FocusNode(debugLabel: 'play');
+  double _dtX = 0;
+  String _flash = '';
+  Timer? _flashTimer;
   Timer? _hide;
   Timer? _watchdog;
   List<EpgItem> _epg = const [];
@@ -112,6 +130,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    if (_ownsPlayer) Players.add(_player);
     TvCanvas.playerOpened();
     if (_touch) {
       // Full screen; turn the phone or tablet whichever way you like.
@@ -251,7 +270,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _open();
   }
 
-  void _close() => Navigator.of(context).maybePop(_live ? _idx : null);
+  bool _released = false;
+  void _close() {
+    // Put the TV-size layout back right away (no flash of the old screen).
+    if (!_released) {
+      _released = true;
+      final v = TvCanvas.players.value;
+      TvCanvas.players.value = v > 0 ? v - 1 : 0;
+    }
+    Navigator.of(context).maybePop(_live ? _idx : null);
+  }
 
   Widget _barLabel(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, color: Colors.white, size: 22),
@@ -384,7 +412,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final n = _upNext;
     _nextTimer?.cancel();
     if (n == null || !mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => PlayerScreen.next(entry: n)));
+    Navigator.of(context).pushReplacement(playerRoute((_) => PlayerScreen.next(entry: n)));
   }
 
   void _cancelNext() {
@@ -424,9 +452,89 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _showOverlay() {
     _hide?.cancel();
+    final wasHidden = !_overlay;
     if (!_overlay) setState(() => _overlay = true);
+    // TV remote: the bar opens with Play/Pause picked, so OK pauses and
+    // left / right go through the other buttons.
+    if (wasHidden && !_live && _touch && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _overlay) _playBtn.requestFocus();
+      });
+    }
     _hide = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _overlay = false);
+      if (!mounted) return;
+      // Movies stay with the bar showing while paused.
+      if (!_live && _touch && !_player.state.playing && _error.isEmpty) {
+        _showOverlay();
+        return;
+      }
+      _hideBar();
+    });
+  }
+
+  /// TV remote on movies & shows.
+  KeyEventResult _vodKey(LogicalKeyboardKey k) {
+    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.space;
+    final left = k == LogicalKeyboardKey.arrowLeft, right = k == LogicalKeyboardKey.arrowRight;
+    final upDown = k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
+    if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.browserBack) {
+      // Back: first hides the bar, then leaves the video.
+      if (_overlay && _error.isEmpty && _upNext == null) {
+        _hideBar();
+      } else {
+        _close();
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay || k == LogicalKeyboardKey.mediaPause) {
+      _player.playOrPause();
+      _showOverlay();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaRewind || k == LogicalKeyboardKey.mediaFastForward) {
+      final back = k == LogicalKeyboardKey.mediaRewind;
+      _skip(back ? -10 : 10);
+      _say2(back ? '−10 s' : '+10 s');
+      _showOverlay();
+      return KeyEventResult.handled;
+    }
+    // Bar hidden (or nothing in it picked yet): OK = play / pause,
+    // left / right = jump 10 s. Then the bar opens on Play/Pause.
+    final onVideo = !_overlay || _focus.hasPrimaryFocus;
+    if (onVideo && (ok || left || right || upDown)) {
+      if (ok) _player.playOrPause();
+      if (left) {
+        _skip(-10);
+        _say2('−10 s');
+      }
+      if (right) {
+        _skip(10);
+        _say2('+10 s');
+      }
+      if (_overlay) {
+        _showOverlay();
+        _playBtn.requestFocus();
+      } else {
+        _showOverlay();
+      }
+      return KeyEventResult.handled;
+    }
+    // Bar open: arrows move between its buttons, OK presses the one picked.
+    _showOverlay();
+    return KeyEventResult.ignored;
+  }
+
+  void _hideBar() {
+    _hide?.cancel();
+    if (_overlay) setState(() => _overlay = false);
+    if (!_focus.hasPrimaryFocus) _focus.requestFocus();
+  }
+
+  void _say2(String text) {
+    _flashTimer?.cancel();
+    setState(() => _flash = text);
+    _flashTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _flash = '');
     });
   }
 
@@ -446,6 +554,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    if (!_live && _touch) return _vodKey(k);
     if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.browserBack) {
       _close();
       return KeyEventResult.handled;
@@ -473,7 +582,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
-    TvCanvas.playerClosed();
+    if (!_released) TvCanvas.playerClosed();
+    _castTick?.cancel();
+    final cast = _cast;
+    if (cast != null) {
+      // Leaving the player keeps the TV playing; remember where it was.
+      if (!_live && widget.resumeKey.isNotEmpty && cast.state.value.duration > 0) {
+        final d = Duration(seconds: cast.state.value.duration.round());
+        Storage.savePosition(widget.resumeKey, Duration(seconds: cast.position.round()), d);
+        widget.entry?.onProgress?.call(Duration(seconds: cast.position.round()), d);
+      }
+      cast.state.removeListener(_castChanged);
+      cast.close(stopTv: false);
+    }
     _hide?.cancel();
     _watchdog?.cancel();
     _nextTimer?.cancel();
@@ -482,7 +603,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       SystemChrome.setPreferredOrientations(const []);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    if (!_live && widget.resumeKey.isNotEmpty && _player.state.position > Duration.zero && _upNext == null) {
+    if (cast == null && !_live && widget.resumeKey.isNotEmpty && _player.state.position > Duration.zero && _upNext == null) {
       Storage.savePosition(widget.resumeKey, _player.state.position, _player.state.duration);
       widget.entry?.onProgress?.call(_player.state.position, _player.state.duration);
     }
@@ -490,8 +611,310 @@ class _PlayerScreenState extends State<PlayerScreen> {
       s.cancel();
     }
     _focus.dispose();
-    if (_ownsPlayer) _player.dispose();
+    _playBtn.dispose();
+    _flashTimer?.cancel();
+    if (_ownsPlayer) {
+      Players.remove(_player);
+      _player.dispose();
+    }
     super.dispose();
+  }
+
+  // ---------- Chromecast ----------
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 4)));
+  }
+
+  Future<void> _startCast() async {
+    final d = await pickCastDevice(context);
+    if (d == null || !mounted) return;
+    final at = _player.state.position.inMilliseconds / 1000.0;
+    _say('Connecting to ${d.name}…');
+    CastSession? s;
+    try {
+      s = await CastSession.connect(d);
+      // A fresh link (some providers only allow each link once).
+      var url = _lastUrl;
+      try {
+        url = _live ? await Portal.instance.liveUrl(_ch!) : await widget.resolve!();
+      } catch (_) {}
+      if (!url.startsWith('http')) {
+        s.close();
+        _say("Downloaded videos can't be cast. Play it from the provider instead.");
+        return;
+      }
+      if (!mounted) {
+        s.close();
+        return;
+      }
+      final title = _live ? '${_ch!.number} · ${_ch!.name}' : widget.title;
+      await _player.pause();
+      s.load(url, title: title, live: _live, startAt: at);
+      s.state.addListener(_castChanged);
+      _castTick?.cancel();
+      _castTick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+      setState(() => _cast = s);
+    } catch (e) {
+      s?.close(stopTv: false);
+      _say(e is Exception ? e.toString().replaceFirst('Exception: ', '') : "Couldn't connect to ${d.name}.");
+    }
+  }
+
+  void _castChanged() {
+    final s = _cast;
+    if (s == null || !mounted) return;
+    if (s.state.value.player == 'STOPPED') {
+      final msg = s.state.value.error;
+      _stopCast(stopTv: false);
+      if (msg.isNotEmpty) _say(msg);
+      return;
+    }
+    setState(() {});
+  }
+
+  /// Back to playing on this device, from where the TV was.
+  Future<void> _stopCast({bool stopTv = true}) async {
+    final s = _cast;
+    if (s == null) return;
+    final pos = s.position;
+    s.state.removeListener(_castChanged);
+    s.close(stopTv: stopTv);
+    _castTick?.cancel();
+    setState(() => _cast = null);
+    if (_live) {
+      _open();
+    } else {
+      if (pos > 1) await _player.seek(Duration(milliseconds: (pos * 1000).round()));
+      await _player.play();
+    }
+  }
+
+  String _hms(double secs) {
+    final t = secs.round();
+    final h = t ~/ 3600, m = (t % 3600) ~/ 60, s = t % 60;
+    final mm = m.toString().padLeft(2, '0'), ss = s.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$m:$ss';
+  }
+
+  Widget _castPanel(String title) {
+    final s = _cast!;
+    final st = s.state.value;
+    final pos = s.position;
+    final status = st.error.isNotEmpty
+        ? st.error
+        : switch (st.player) {
+            'LOADING' || 'BUFFERING' => 'Loading on the TV…',
+            'PAUSED' => 'Paused',
+            'FINISHED' => 'Finished',
+            'IDLE' => 'Waiting for the TV…',
+            _ => 'Playing on the TV',
+          };
+    final btn = TextStyle(color: Colors.white, fontSize: 15);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(children: [
+          Row(children: [
+            IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: _close),
+            Expanded(
+              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
+            ),
+            const SizedBox(width: 48),
+          ]),
+          const Spacer(),
+          const Icon(Icons.cast_connected, color: AppColors.gold, size: 72),
+          const SizedBox(height: 12),
+          Text('Casting to ${s.device.name}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(status, textAlign: TextAlign.center, style: TextStyle(color: st.error.isNotEmpty ? Colors.orangeAccent : AppColors.muted)),
+          ),
+          const SizedBox(height: 24),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (!_live)
+              IconButton(iconSize: 44, color: Colors.white, icon: const Icon(Icons.replay_10), onPressed: () => s.seek(pos - 10)),
+            const SizedBox(width: 24),
+            IconButton(
+              autofocus: true,
+              iconSize: 72,
+              color: Colors.white,
+              icon: Icon(st.player == 'PLAYING' ? Icons.pause_circle_filled : Icons.play_circle_fill),
+              onPressed: () => st.player == 'PLAYING' ? s.pause() : s.play(),
+            ),
+            const SizedBox(width: 24),
+            if (!_live)
+              IconButton(iconSize: 44, color: Colors.white, icon: const Icon(Icons.forward_10), onPressed: () => s.seek(pos + 10)),
+          ]),
+          const Spacer(),
+          if (!_live && st.duration > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(children: [
+                Text(_hms(pos), style: btn),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AppColors.gold,
+                      inactiveTrackColor: Colors.white30,
+                      thumbColor: AppColors.gold,
+                    ),
+                    child: Slider(
+                      value: pos.clamp(0.0, st.duration).toDouble(),
+                      max: st.duration,
+                      onChanged: (_) {},
+                      onChangeEnd: (v) => s.seek(v),
+                    ),
+                  ),
+                ),
+                Text(_hms(st.duration), style: btn),
+              ]),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: OutlinedButton.icon(
+              onPressed: _stopCast,
+              icon: const Icon(Icons.cast, color: Colors.white),
+              label: Text('Stop casting — watch here', style: btn),
+              style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white54), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// True when a TV remote / keyboard is being used (not a touch screen).
+  bool get _usingRemote => !_touch || FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+  // ---------- movies & shows: one bar along the bottom ----------
+
+  List<Widget> _vodControls() {
+    final width = MediaQuery.sizeOf(context).width;
+    return [
+      // Touch: tap = show / hide the bar, double-tap left / right = 10 s,
+      // swipe up / down on the right = volume.
+      Positioned.fill(
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => _overlay ? _hideBar() : _showOverlay(),
+          onDoubleTapDown: (d) => _dtX = d.localPosition.dx,
+          onDoubleTap: () {
+            if (_dtX < width / 3) {
+              _skip(-10);
+              _say2('−10 s');
+            } else if (_dtX > width * 2 / 3) {
+              _skip(10);
+              _say2('+10 s');
+            } else {
+              _player.playOrPause();
+            }
+          },
+          onVerticalDragUpdate: (d) {
+            if (d.localPosition.dx < width / 2) return;
+            final v = (_player.state.volume - d.delta.dy * 0.4).clamp(0.0, 100.0).toDouble();
+            _player.setVolume(v);
+            _say2('Volume ${v.round()}%');
+          },
+        ),
+      ),
+      if (_flash.isNotEmpty)
+        Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(12)),
+            child: Text(_flash, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+          ),
+        ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: AnimatedOpacity(
+          opacity: _overlay ? 1 : 0,
+          duration: const Duration(milliseconds: 250),
+          child: IgnorePointer(
+            ignoring: !_overlay,
+            child: ExcludeFocus(
+              excluding: !_overlay,
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [Color(0xF2000000), Color(0xD9000000), Color(0x00000000)],
+                    stops: [0, 0.75, 1],
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 36, 16, 10),
+                child: SafeArea(
+                  top: false,
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    // Title and time
+                    Row(children: [
+                      _CtlButton(icon: Icons.arrow_back, tooltip: 'Back', onTap: _close),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                      ),
+                      StreamBuilder<Duration>(
+                        stream: _player.stream.position,
+                        builder: (context, snap) {
+                          final pos = (snap.data ?? _player.state.position).inMilliseconds / 1000.0;
+                          final dur = _player.state.duration.inMilliseconds / 1000.0;
+                          return Text(dur > 0 ? '${_hms(pos)} / ${_hms(dur)}' : _hms(pos),
+                              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600));
+                        },
+                      ),
+                    ]),
+                    // Seek bar: drag it, or with the remote press Up to pick it, then left / right
+                    _SeekBar(player: _player, onActivity: _showOverlay),
+                    // Buttons
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        _CtlButton(icon: Icons.replay_10, tooltip: 'Back 10 seconds', onTap: () {
+                          _skip(-10);
+                          _say2('−10 s');
+                        }),
+                        StreamBuilder<bool>(
+                          stream: _player.stream.playing,
+                          initialData: _player.state.playing,
+                          builder: (context, snap) => _CtlButton(
+                            focusNode: _playBtn,
+                            big: true,
+                            icon: (snap.data ?? false) ? Icons.pause : Icons.play_arrow,
+                            tooltip: 'Play / Pause',
+                            onTap: () => _player.playOrPause(),
+                          ),
+                        ),
+                        _CtlButton(icon: Icons.forward_10, tooltip: 'Forward 10 seconds', onTap: () {
+                          _skip(10);
+                          _say2('+10 s');
+                        }),
+                        const SizedBox(width: 18),
+                        _CtlButton(icon: Icons.speed, label: 'Speed ${_rateLabel(_player.state.rate)}', onTap: _pickSpeed),
+                        _CtlButton(icon: Icons.subtitles_outlined, label: 'Audio & Subtitles', onTap: _audioAndSubtitles),
+                        _CtlButton(icon: Icons.high_quality_outlined, label: 'Quality: $_qualityLabel', onTap: _pickQuality),
+                        // Casting: phones and tablets only (not TVs / remotes).
+                        if (!_usingRemote) _CtlButton(icon: Icons.cast, label: 'Cast', onTap: _startCast),
+                        if (widget.entry?.next != null) _CtlButton(icon: Icons.skip_next, label: 'Next Episode', onTap: _nextNow),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   String _fmt(DateTime? t) => t == null ? '' : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -499,6 +922,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final title = _live ? '${_ch!.number} · ${_ch!.name}' : widget.title;
+    if (_cast != null) return _castPanel(title);
     final now = _epg.isNotEmpty ? _epg.first : null;
 
     return Scaffold(
@@ -514,7 +938,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
           // the height of the top bar).
           child: Listener(
             behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => _showOverlay(),
+            onPointerDown: (_) {
+              if (_live || !_touch) _showOverlay();
+            },
             child: SizedBox.expand(child: Stack(children: [
           Positioned.fill(
             child: LayoutBuilder(
@@ -527,80 +953,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   fit: BoxFit.contain,
                   alignment: Alignment.center,
                   fill: Colors.black,
-                  controls: _live ? NoVideoControls : (_touch ? MaterialVideoControls : AdaptiveVideoControls),
+                  controls: _live || _touch ? NoVideoControls : AdaptiveVideoControls,
                 );
-                if (!_live) {
-                  if (!_touch) return video;
-                  // Phones and tablets: controls show when the video starts, tap to
-                  // show / hide, drag the bar to jump, double-tap a side to skip 10s.
-                  // Like the Samsung player: back 10s · big play/pause · forward 10s.
-                  final theme = MaterialVideoControlsThemeData(
-                    visibleOnMount: true,
-                    seekOnDoubleTap: true,
-                    // Swipe up/down: left side = brightness, right side = volume.
-                    brightnessGesture: true,
-                    volumeGesture: true,
-                    seekBarThumbColor: AppColors.gold,
-                    seekBarPositionColor: AppColors.gold,
-                    // Laid out like Netflix: back · title · quality on top,
-                    // ⟲10 ▶ 10⟳ in the middle, the bar + Speed / Audio & Subtitles / Next Episode below.
-                    // Taller bars so the seek bar fits above the time and buttons.
-                    buttonBarHeight: 104,
-                    displaySeekBar: false,
-                    bottomButtonBarMargin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    topButtonBar: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: SizedBox(
-                            height: 56,
-                            child: Row(children: [
-                              MaterialCustomButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(widget.title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
-                              ),
-                              const SizedBox(width: 8),
-                              MaterialCustomButton(icon: _barLabel(Icons.settings, 'Quality: $_qualityLabel'), onPressed: _pickQuality),
-                            ]),
-                          ),
-                        ),
-                      ),
-                    ],
-                    primaryButtonBar: [
-                      const Spacer(flex: 2),
-                      MaterialCustomButton(iconSize: 44, icon: const Icon(Icons.replay_10), onPressed: () => _skip(-10)),
-                      const Spacer(),
-                      MaterialPlayOrPauseButton(iconSize: 72),
-                      const Spacer(),
-                      MaterialCustomButton(iconSize: 44, icon: const Icon(Icons.forward_10), onPressed: () => _skip(10)),
-                      const Spacer(flex: 2),
-                    ],
-                    // Seek bar on its own line, with the time and buttons under it.
-                    bottomButtonBar: [
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            _SeekBar(player: _player),
-                            SizedBox(
-                              height: 48,
-                              child: Row(children: [
-                                MaterialPositionIndicator(),
-                                const Spacer(),
-                                MaterialCustomButton(icon: _barLabel(Icons.speed, 'Speed (${_rateLabel(_player.state.rate)})'), onPressed: _pickSpeed),
-                                MaterialCustomButton(icon: _barLabel(Icons.subtitles_outlined, 'Audio & Subtitles'), onPressed: _audioAndSubtitles),
-                                if (widget.entry?.next != null) MaterialCustomButton(icon: _barLabel(Icons.skip_next, 'Next Episode'), onPressed: _nextNow),
-                              ]),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                  return MaterialVideoControlsTheme(normal: theme, fullscreen: theme, child: video);
-                }
+                // Movies & shows: our own bottom bar (below), on phones, tablets and TVs.
+                if (!_live) return video;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _showOverlay,
@@ -682,6 +1038,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Expanded(
                     child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
                   ),
+                  if (!_usingRemote)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextButton.icon(
+                      onPressed: _startCast,
+                      icon: const Icon(Icons.cast, color: Colors.white, size: 20),
+                      label: const Text('Cast', style: TextStyle(color: Colors.white)),
+                      style: TextButton.styleFrom(backgroundColor: const Color(0x66000000), minimumSize: const Size(0, 38)),
+                    ),
+                  ),
                   if (!_live)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
@@ -703,6 +1069,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
             ),
           ),
+          if (!_live && _touch) ..._vodControls(),
           if (_live)
             Positioned(
               left: 0,
@@ -732,6 +1099,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ),
                           const SizedBox(height: 14),
                         ],
+                        // Phones / tablets only: on a TV the remote's up / down / OK do this.
+                        if (!_usingRemote)
                         Row(children: [
                           Expanded(child: _BigButton(icon: Icons.skip_previous, label: 'Previous', onTap: () => _zap(-1))),
                           const SizedBox(width: 10),
@@ -779,48 +1148,173 @@ class _BigButton extends StatelessWidget {
 /// Gold seek bar that sits above the time and buttons (drag or tap to jump).
 class _SeekBar extends StatefulWidget {
   final Player player;
-  const _SeekBar({required this.player});
+  final VoidCallback? onActivity; // keeps the bar on screen while seeking
+  const _SeekBar({required this.player, this.onActivity});
   @override
   State<_SeekBar> createState() => _SeekBarState();
 }
 
 class _SeekBarState extends State<_SeekBar> {
-  double? _drag; // seconds while the finger is on the bar
+  double? _drag; // seconds while the finger (or remote) is moving the bar
+  bool _focused = false;
+  int _streak = 0; // presses in a row: the jumps get bigger when held
+  Timer? _apply;
+
+  @override
+  void dispose() {
+    _apply?.cancel();
+    super.dispose();
+  }
+
+  static String _clock(double secs) {
+    final t = secs.round();
+    final h = t ~/ 3600, m = (t % 3600) ~/ 60, x = t % 60;
+    final mm = m.toString().padLeft(2, '0'), ss = x.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$m:$ss';
+  }
+
+  Future<void> _seekTo(double v) async {
+    _apply?.cancel();
+    _streak = 0;
+    await widget.player.seek(Duration(milliseconds: (v * 1000).round()));
+    if (mounted) setState(() => _drag = null);
+  }
+
+  // Remote: left / right move the marker (10 s, then 30 s, then 1 min steps
+  // when held), OK or a short pause jumps there.
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final total = widget.player.state.duration.inMilliseconds / 1000.0;
+    if (total <= 0) return KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      _streak++;
+      final step = _streak > 12 ? 60.0 : _streak > 5 ? 30.0 : 10.0;
+      final from = _drag ?? widget.player.state.position.inMilliseconds / 1000.0;
+      final to = (from + (k == LogicalKeyboardKey.arrowLeft ? -step : step)).clamp(0.0, total).toDouble();
+      setState(() => _drag = to);
+      widget.onActivity?.call();
+      _apply?.cancel();
+      _apply = Timer(const Duration(milliseconds: 1200), () => _seekTo(to));
+      return KeyEventResult.handled;
+    }
+    if (e is KeyDownEvent &&
+        (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter)) {
+      if (_drag != null) {
+        _seekTo(_drag!);
+      } else {
+        widget.player.playOrPause();
+      }
+      widget.onActivity?.call();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<Duration>(
-      stream: widget.player.stream.position,
-      initialData: widget.player.state.position,
-      builder: (context, snap) {
-        final total = widget.player.state.duration.inMilliseconds / 1000.0;
-        final pos = (snap.data ?? Duration.zero).inMilliseconds / 1000.0;
-        final max = total > 0 ? total : 1.0;
-        final value = (_drag ?? pos).clamp(0.0, max).toDouble();
-        return SizedBox(
-          height: 40,
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 4,
-              activeTrackColor: AppColors.gold,
-              inactiveTrackColor: Colors.white30,
-              thumbColor: AppColors.gold,
-              overlayColor: AppColors.gold.withAlpha(50),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-            ),
-            child: Slider(
-              value: value,
-              min: 0,
-              max: max,
-              onChangeStart: (v) => setState(() => _drag = v),
-              onChanged: (v) => setState(() => _drag = v),
-              onChangeEnd: (v) async {
-                await widget.player.seek(Duration(milliseconds: (v * 1000).round()));
-                if (mounted) setState(() => _drag = null);
-              },
-            ),
-          ),
-        );
+    return Focus(
+      onKeyEvent: _onKey,
+      onFocusChange: (f) {
+        setState(() => _focused = f);
+        if (!f && _drag != null) _seekTo(_drag!);
       },
+      child: StreamBuilder<Duration>(
+        stream: widget.player.stream.position,
+        initialData: widget.player.state.position,
+        builder: (context, snap) {
+          final total = widget.player.state.duration.inMilliseconds / 1000.0;
+          final pos = (snap.data ?? Duration.zero).inMilliseconds / 1000.0;
+          final max = total > 0 ? total : 1.0;
+          final value = (_drag ?? pos).clamp(0.0, max).toDouble();
+          return SizedBox(
+            height: 44,
+            child: Row(children: [
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: _focused ? AppColors.gold : Colors.transparent, width: 2),
+                    color: _focused ? const Color(0x22FFFFFF) : Colors.transparent,
+                  ),
+                  child: ExcludeFocus(
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: _focused ? 6 : 4,
+                        activeTrackColor: AppColors.gold,
+                        inactiveTrackColor: Colors.white30,
+                        thumbColor: _focused ? Colors.white : AppColors.gold,
+                        overlayColor: AppColors.gold.withAlpha(50),
+                        thumbShape: RoundSliderThumbShape(enabledThumbRadius: _focused ? 11 : 8),
+                      ),
+                      child: Slider(
+                        value: value,
+                        min: 0,
+                        max: max,
+                        onChangeStart: (v) => setState(() => _drag = v),
+                        onChanged: (v) => setState(() => _drag = v),
+                        onChangeEnd: _seekTo,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_drag != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Text('Jump to ${_clock(_drag!)}',
+                      style: const TextStyle(color: AppColors.gold, fontSize: 15, fontWeight: FontWeight.w700)),
+                ),
+            ]),
+          );
+        },
+      ),
     );
+  }
+}
+
+
+/// A button in the movie bar. Picked with the remote = white with dark icon.
+class _CtlButton extends StatefulWidget {
+  final IconData icon;
+  final String? label;
+  final String? tooltip;
+  final VoidCallback onTap;
+  final FocusNode? focusNode;
+  final bool big;
+  const _CtlButton({required this.icon, required this.onTap, this.label, this.tooltip, this.focusNode, this.big = false});
+  @override
+  State<_CtlButton> createState() => _CtlButtonState();
+}
+
+class _CtlButtonState extends State<_CtlButton> {
+  bool _focused = false;
+  @override
+  Widget build(BuildContext context) {
+    final fg = _focused ? const Color(0xFF0B2A5B) : Colors.white;
+    final child = Container(
+      margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: widget.label == null ? 10 : 14, vertical: widget.big ? 8 : 10),
+      decoration: BoxDecoration(
+        color: _focused ? Colors.white : const Color(0x1FFFFFFF),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _focused ? AppColors.gold : Colors.transparent, width: 2),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(widget.icon, color: fg, size: widget.big ? 34 : 24),
+        if (widget.label != null) ...[
+          const SizedBox(width: 8),
+          Text(widget.label!, style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600)),
+        ],
+      ]),
+    );
+    final btn = InkWell(
+      focusNode: widget.focusNode,
+      onTap: widget.onTap,
+      onFocusChange: (f) => setState(() => _focused = f),
+      borderRadius: BorderRadius.circular(10),
+      child: child,
+    );
+    return widget.tooltip == null ? btn : Tooltip(message: widget.tooltip!, child: btn);
   }
 }

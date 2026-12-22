@@ -6,6 +6,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../config.dart';
 import '../models.dart';
+import '../players.dart';
 import '../portal.dart';
 import '../storage.dart';
 import '../theme.dart';
@@ -238,7 +239,7 @@ class _LiveScreenState extends State<LiveScreen> {
       if (p != null) {
         p.goFullScreen();
       } else {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen.live(channels: List.of(_items), index: i)));
+        Navigator.of(context).push(playerRoute((_) => PlayerScreen.live(channels: List.of(_items), index: i)));
       }
     } else {
       setState(() => _selected = i);
@@ -470,6 +471,7 @@ class LivePreviewState extends State<LivePreview> {
   @override
   void initState() {
     super.initState();
+    Players.add(_player);
     _subs.add(_player.stream.error.listen((e) {
       if (mounted && e.isNotEmpty) setState(() => _error = "This channel isn't playing right now.");
     }));
@@ -528,8 +530,7 @@ class LivePreviewState extends State<LivePreview> {
 
   Future<void> goFullScreen() async {
     final channels = List.of(widget.channels);
-    final idx = await Navigator.of(context).push<int>(MaterialPageRoute(
-      builder: (_) => PlayerScreen.live(channels: channels, index: widget.index, player: _player, controller: _video),
+    final idx = await Navigator.of(context).push<int>(playerRoute<int>((_) => PlayerScreen.live(channels: channels, index: widget.index, player: _player, controller: _video),
     ));
     if (!mounted || idx == null || idx < 0 || idx >= channels.length) return;
     if (channels[idx].id != _openedId) {
@@ -555,6 +556,7 @@ class LivePreviewState extends State<LivePreview> {
     for (final s in _subs) {
       s.cancel();
     }
+    Players.remove(_player);
     _player.dispose();
     super.dispose();
   }

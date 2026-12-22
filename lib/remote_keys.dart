@@ -10,7 +10,7 @@ import 'storage.dart';
 /// Android keeps Home (and Google TV's YouTube / Netflix buttons) for itself,
 /// so those can't be used. Arrows, OK and Back are needed to move around.
 class RemoteKeys {
-  static const slots = ['Red (1st option: View / Folders)', 'Green (2nd option: A–Z / sort)', 'Yellow (3rd option: Favorite)', 'Blue (4th option: Search / Play)'];
+  static const slots = ['Red box · View / Folders', 'Green box · A–Z / Sort', 'Yellow box · Favorite', 'Blue box · Search / Play'];
 
   /// slot -> {key, hold, name}
   static List<Map> get all => [for (final m in (Storage.getJson('remoteKeys', const []) as List? ?? const [])) if (m is Map) m];
@@ -27,8 +27,8 @@ class RemoteKeys {
 
   static String describe(int slot) {
     final m = forSlot(slot);
-    if (m == null) return 'Not set';
-    return '${m['name']}${m['hold'] == true ? ' (hold)' : ''}';
+    if (m == null) return 'No remote button yet — press OK to pick one';
+    return 'Remote button: ${m['name']}${m['hold'] == true ? ' (hold it)' : ' (quick press)'}';
   }
 
   /// Buttons that can't be used: you need them to move around.

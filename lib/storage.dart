@@ -25,6 +25,14 @@ class Storage {
   static bool isValidMac(String mac) =>
       RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$').hasMatch(mac.trim());
 
+  // Town for the home screen weather ('' = find it automatically).
+  static String get weatherCity => _p.getString('weatherCity') ?? '';
+  static Future<void> setWeatherCity(String v) => _p.setString('weatherCity', v.trim());
+
+  // Chromecast typed in by hand (when the search can't find it).
+  static String get castIp => _p.getString('castIp') ?? '';
+  static Future<void> setCastIp(String v) => _p.setString('castIp', v.trim());
+
   static String get mac => _p.getString('mac') ?? '';
   static Future<void> setMac(String v) => _p.setString('mac', v.trim().toUpperCase());
 
