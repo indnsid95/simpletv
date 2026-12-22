@@ -5,6 +5,11 @@ import 'package:http/http.dart' as http;
 import 'models.dart';
 import 'storage.dart';
 
+/// The provider's server didn't answer in time.
+class _NoAnswer extends PortalException {
+  _NoAnswer(super.message);
+}
+
 class PortalException implements Exception {
   final String message;
   PortalException(this.message);
@@ -141,6 +146,11 @@ class Portal {
         }
       } catch (e) {
         lastError = e;
+        // The server doesn't answer at all: trying other paths on it won't help.
+        if (e is _NoAnswer) {
+          _endpoint = '';
+          throw PortalException(e.message);
+        }
       }
     }
     _endpoint = '';
@@ -150,7 +160,7 @@ class Portal {
 
   Future<void> _handshake() async {
     _token = '';
-    final js = await _call({'type': 'stb', 'action': 'handshake', 'token': '', 'prehash': '0'}, retry: false);
+    final js = await _call({'type': 'stb', 'action': 'handshake', 'token': '', 'prehash': '0'}, retry: false, wait: const Duration(seconds: 12));
     if (js is Map && js['token'] != null) {
       _token = js['token'].toString();
     }
@@ -170,7 +180,7 @@ class Portal {
     if (wait > Duration.zero) await Future.delayed(wait);
   }
 
-  Future<dynamic> _call(Map<String, String> params, {bool retry = true}) async {
+  Future<dynamic> _call(Map<String, String> params, {bool retry = true, Duration wait = const Duration(seconds: 25)}) async {
     if (_endpoint.isEmpty) throw PortalException('Not connected');
     final q = {...params, 'JsHttpRequest': '1-xml'};
     final uri = Uri.parse(_endpoint).replace(queryParameters: q);
@@ -178,9 +188,10 @@ class Portal {
     for (var attempt = 0; attempt < 4; attempt++) {
       await _pace();
       try {
-        res = await _client.get(uri, headers: _headers).timeout(const Duration(seconds: 25));
+        res = await _client.get(uri, headers: _headers).timeout(wait);
       } catch (e) {
-        throw PortalException("Your provider didn't answer. Try again in a moment.");
+        throw _NoAnswer("Your provider's server isn't answering (${uri.host}). It may be down, or its address may have changed. "
+            "Try again in a few minutes, or ask your provider if they have a new link.");
       }
       if (res.statusCode != 429 || attempt == 3) break;
       final after = int.tryParse(res.headers['retry-after'] ?? '') ?? (2 << attempt);

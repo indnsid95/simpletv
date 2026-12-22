@@ -14,7 +14,8 @@ class _Hour {
   final String label;
   final int code;
   final double temp;
-  const _Hour(this.label, this.code, this.temp);
+  final bool day;
+  const _Hour(this.label, this.code, this.temp, this.day);
 }
 
 class _Day {
@@ -87,7 +88,7 @@ class Weather {
         if (t.compareTo(nowTime) <= 0) continue;
         final h = int.tryParse(t.substring(11, 13)) ?? 0;
         final label = h == 0 ? '12a' : h < 12 ? '${h}a' : h == 12 ? '12p' : '${h - 12}p';
-        hours.add(_Hour(label, (hCode[i] as num).toInt(), (hTemp[i] as num).toDouble()));
+        hours.add(_Hour(label, (hCode[i] as num).toInt(), (hTemp[i] as num).toDouble(), h >= 7 && h < 18));
       }
       final daily = j['daily'] as Map;
       final dt = daily['time'] as List;
@@ -219,7 +220,7 @@ class _WeatherBoxState extends State<WeatherBox> {
                     Column(children: [
                       Text(h.label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
                       const SizedBox(height: 3),
-                      Icon(Weather.icon(h.code), color: Weather.tint(h.code, true), size: 20),
+                      Icon(Weather.icon(h.code, day: h.day), color: Weather.tint(h.code, h.day), size: 20),
                       const SizedBox(height: 3),
                       Text(_t(h.temp), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
                     ]),

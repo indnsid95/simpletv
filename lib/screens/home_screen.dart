@@ -103,6 +103,9 @@ Future<void> openSection(BuildContext context, Section s, {String? folderId}) as
 class FolderCache {
   static final Map<Section, Future<List<Genre>>> _cache = {};
 
+  /// Why the last load failed (shown on the home screen), per section.
+  static final Map<Section, String> lastError = {};
+
   static String key(Section s) => s == Section.live ? 'live' : s == Section.movies ? 'movies' : s == Section.shows ? 'shows' : s.name;
 
   /// The folders you see: everything the provider has, minus the hidden ones.
@@ -130,14 +133,21 @@ class FolderCache {
           default:
             return const <Genre>[];
         }
-      } catch (_) {
+      } catch (e) {
         _cache.remove(s); // try again next time
+        lastError[s] = e is PortalException ? e.message : '$e';
         return const <Genre>[];
       }
+    }).then((list) {
+      if (list.isNotEmpty) lastError.remove(s);
+      return list;
     });
   }
 
-  static void clear() => _cache.clear();
+  static void clear() {
+    _cache.clear();
+    lastError.clear();
+  }
 }
 
 class HomeScreen extends StatefulWidget {
@@ -242,6 +252,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _open({String? folderId}) async {
     final tile = _tiles[_ti];
+    final needsFolders = tile.section == Section.live || tile.section == Section.movies || tile.section == Section.shows;
+    if (needsFolders && folderId == null && _folders.isEmpty && !_loadingFolders) {
+      // Nothing loaded: reconnect and try again instead of opening an empty page.
+      FolderCache.clear();
+      try {
+        await Portal.instance.connect(force: true);
+      } catch (_) {}
+      await _loadFolders();
+      return;
+    }
     if (tile.section == Section.site) {
       await openWebsite(context, tile.label, tile.url);
       if (mounted) _focus.requestFocus();
@@ -363,7 +383,9 @@ class _HomeScreenState extends State<HomeScreen> {
         Section.kodi => 'Opens Kodi.\nPress OK to open. Quit Kodi to come back.',
         Section.site => 'Opens ${t.url}\nPress OK to open.',
         Section.browser => 'Opens the web browser.\nPress OK to open.',
-        _ => 'No folders found.\nPress OK to open anyway.',
+        _ => FolderCache.lastError[t.section] != null
+            ? "Couldn't reach your provider:\n${FolderCache.lastError[t.section]}\n\nPress OK to try again."
+            : 'No folders found.\nPress OK to try again.',
       };
       inner = Padding(
         padding: const EdgeInsets.all(24),
@@ -500,7 +522,9 @@ class _HomeScreenState extends State<HomeScreen> {
         Section.kodi => 'Opens Kodi.\nTap the picture. Quit Kodi to come back.',
         Section.site => 'Opens ${t.url}\nTap the picture to open.',
         Section.browser => 'Opens the web browser.\nTap the picture to open.',
-        _ => 'No folders found.\nTap the picture to open anyway.',
+        _ => FolderCache.lastError[t.section] != null
+            ? "Couldn't reach your provider:\n${FolderCache.lastError[t.section]}\n\nTap the picture to try again."
+            : 'No folders found.\nTap the picture to try again.',
       };
       return Center(child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 16, height: 1.5)));
     }
