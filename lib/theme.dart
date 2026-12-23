@@ -341,7 +341,21 @@ class _GlossyRowState extends State<GlossyRow> {
   final FocusNode _trail = FocusNode(skipTraversal: true, canRequestFocus: false);
 
   @override
+  void initState() {
+    super.initState();
+    _rowNode.addListener(_focusMoved);
+  }
+
+  // The row only looks "picked" while the cursor is on the row itself, not
+  // on one of its buttons (those light up on their own).
+  void _focusMoved() {
+    final on = _rowNode.hasPrimaryFocus;
+    if (on != _focused && mounted) setState(() => _focused = on);
+  }
+
+  @override
   void dispose() {
+    _rowNode.removeListener(_focusMoved);
     _ownNode?.dispose();
     _trail.dispose();
     super.dispose();
@@ -407,7 +421,7 @@ class _GlossyRowState extends State<GlossyRow> {
           hoverColor: Colors.white10,
           borderRadius: BorderRadius.circular(4),
           onFocusChange: (f) {
-            setState(() => _focused = f);
+            _focusMoved();
             if (f) widget.onFocused?.call();
           },
           child: Ink(

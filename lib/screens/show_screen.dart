@@ -421,7 +421,7 @@ class _ShowBodyState extends State<ShowBody> {
     if (task == null || task.status == DlStatus.failed || task.status == DlStatus.cancelled) {
       dl = IconButton(
         tooltip: 'Download episode $ep',
-        icon: const Icon(Icons.download, color: Colors.white),
+        icon: const Icon(Icons.download),
         onPressed: () {
           _queue(s, _sel, ep);
           _toast('Downloading ${_epTitle(s, _sel, ep)}');
@@ -445,7 +445,7 @@ class _ShowBodyState extends State<ShowBody> {
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
           tooltip: fav ? 'Remove from favorite episodes' : 'Favorite episode',
-          icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? AppColors.gold : Colors.white),
+          icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? AppColors.gold : null),
           onPressed: () => _toggleEpFav(s, _sel, ep),
         ),
         dl,
