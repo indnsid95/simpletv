@@ -12,6 +12,7 @@ class Channel {
   final String genreId;
   final String logo;
   final bool direct; // true = cmd is already a playable url (M3U)
+  final int archiveDays; // > 0: the provider keeps recordings (catch up / rewind)
 
   const Channel({
     required this.id,
@@ -21,7 +22,18 @@ class Channel {
     required this.genreId,
     this.logo = '',
     this.direct = false,
+    this.archiveDays = 0,
   });
+}
+
+/// A past programme you can watch again (catch up).
+class CatchupItem {
+  final String id; // provider's programme id
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final String startText; // provider's own clock text (Xtream)
+  const CatchupItem(this.id, this.title, this.start, this.end, [this.startText = '']);
 }
 
 class ChannelPage {

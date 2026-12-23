@@ -368,7 +368,13 @@ class _VodScreenState extends State<VodScreen> {
           ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SideTab(label: 'FOLDERS', left: true, onTap: _pickFolder),
               const SizedBox(width: 14),
-              _jump.list(SizedBox(width: 500, child: list)),
+              _jump.list(SizedBox(width: 500, child: list), onLeft: () {
+                if (startedHere) {
+                  setState(() => _folder = null);
+                } else {
+                  Navigator.of(context).maybePop();
+                }
+              }),
               const SizedBox(width: 22),
               Expanded(
                 child: _jump.panel(sel == null

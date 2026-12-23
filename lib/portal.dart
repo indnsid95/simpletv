@@ -272,7 +272,17 @@ class Portal {
         cmd: '${c['cmd'] ?? ''}',
         genreId: '${c['tv_genre_id'] ?? ''}',
         logo: _absUrl('${c['logo'] ?? ''}'),
+        archiveDays: _archiveDays(c['tv_archive'], c['tv_archive_duration'], hours: true),
       );
+
+  /// How many days back the provider keeps a channel (0 = no catch up).
+  static int _archiveDays(dynamic flag, dynamic duration, {required bool hours}) {
+    final on = '$flag' == '1' || flag == true;
+    if (!on) return 0;
+    final d = int.tryParse('$duration') ?? 0;
+    if (d <= 0) return 1;
+    return hours ? ((d + 23) ~/ 24) : d;
+  }
 
   /// Every channel in one go (used for search and favorites).
   /// Some providers don't allow this; then it returns an empty list.
@@ -362,6 +372,92 @@ class Portal {
     } catch (_) {
       return const [];
     }
+  }
+
+  // --------------------------------------------------------- catch up
+
+  /// Past programmes that can be watched again (newest first).
+  Future<List<CatchupItem>> catchup(Channel ch) async {
+    await connect();
+    if (_isM3u) return const [];
+    final now = DateTime.now();
+    final out = <CatchupItem>[];
+    if (_isXt) {
+      final js = await _xt('get_simple_data_table', {'stream_id': ch.id});
+      final l = js is Map ? js['epg_listings'] : null;
+      if (l is List) {
+        for (final e in l) {
+          if (e is! Map || '${e['has_archive']}' != '1') continue;
+          final st = _ts(e['start_timestamp']), en = _ts(e['stop_timestamp']);
+          if (st == null || en == null || en.isAfter(now)) continue;
+          var t = '${e['title'] ?? ''}';
+          try {
+            t = utf8.decode(base64.decode(t));
+          } catch (_) {}
+          out.add(CatchupItem('${e['id'] ?? ''}', t, st, en, '${e['start'] ?? ''}'));
+        }
+      }
+    } else {
+      final days = ch.archiveDays <= 0 ? 2 : (ch.archiveDays > 7 ? 7 : ch.archiveDays);
+      for (var d = 0; d <= days; d++) {
+        final day = now.subtract(Duration(days: d));
+        final date = '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+        for (var page = 1; page <= 12; page++) {
+          dynamic js;
+          try {
+            js = await _call({'type': 'epg', 'action': 'get_simple_data_table', 'ch_id': ch.id, 'date': date, 'p': '$page'});
+          } catch (_) {
+            break;
+          }
+          final data = js is Map ? js['data'] : null;
+          if (data is! List || data.isEmpty) break;
+          for (final e in data) {
+            if (e is! Map || '${e['mark_archive']}' != '1') continue;
+            final st = _ts(e['start_timestamp']), en = _ts(e['stop_timestamp']);
+            if (st == null || en == null || en.isAfter(now)) continue;
+            out.add(CatchupItem('${e['id']}', '${e['name'] ?? ''}', st, en));
+          }
+          final total = int.tryParse('${js['total_items']}') ?? 0;
+          final per = int.tryParse('${js['max_page_items']}') ?? data.length;
+          if (per <= 0 || page * per >= total) break;
+        }
+      }
+    }
+    final seen = <String>{};
+    out.removeWhere((c) => !seen.add('${c.start.millisecondsSinceEpoch}'));
+    out.sort((a, b) => b.start.compareTo(a.start));
+    return out;
+  }
+
+  /// The link to watch a past programme.
+  Future<String> catchupUrl(Channel ch, CatchupItem item) async {
+    await connect();
+    if (_isXt) {
+      final minutes = item.end.difference(item.start).inMinutes.clamp(1, 600);
+      // Xtream wants the start as "YYYY-MM-DD:HH-MM" in the server's own clock.
+      var start = item.startText.trim();
+      if (start.length >= 16) {
+        start = '${start.substring(0, 10)}:${start.substring(11, 13)}-${start.substring(14, 16)}';
+      } else {
+        final t = item.start;
+        String two(int v) => v.toString().padLeft(2, '0');
+        start = '${t.year}-${two(t.month)}-${two(t.day)}:${two(t.hour)}-${two(t.minute)}';
+      }
+      return '$_xtBase/timeshift/$_xtAuth/$minutes/$start/${ch.id}.ts';
+    }
+    final js = await _call({
+      'type': 'tv_archive',
+      'action': 'create_link',
+      'cmd': 'auto /media/${item.id}.mpg',
+      'series': '',
+      'forced_storage': '',
+      'disable_ad': '0',
+      'download': '0',
+    });
+    final cmd = js is Map ? '${js['cmd'] ?? ''}' : '';
+    final url = _absUrl(_cleanCmd(cmd));
+    if (url.isEmpty) throw PortalException("Your provider didn't give a link for this recording.");
+    return url;
   }
 
   static DateTime? _ts(dynamic v) {
@@ -872,6 +968,7 @@ class Portal {
           genreId: '${c['category_id'] ?? ''}',
           logo: '${c['stream_icon'] ?? ''}',
           direct: true,
+          archiveDays: _archiveDays(c['tv_archive'], c['tv_archive_duration'], hours: false),
         ));
       }
     }

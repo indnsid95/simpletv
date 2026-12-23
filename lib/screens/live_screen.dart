@@ -12,6 +12,7 @@ import '../storage.dart';
 import '../theme.dart';
 import 'browse_widgets.dart';
 import 'home_screen.dart';
+import 'catchup.dart';
 import 'player_screen.dart';
 
 /// Live TV in the classic style:
@@ -298,7 +299,13 @@ class _LiveScreenState extends State<LiveScreen> {
           ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SideTab(label: 'FOLDERS', left: true, onTap: _pickFolder),
               const SizedBox(width: 14),
-              _jump.list(SizedBox(width: 500, child: list)),
+              _jump.list(SizedBox(width: 500, child: list), onLeft: () {
+                if (startedHere) {
+                  setState(() => _folder = null);
+                } else {
+                  Navigator.of(context).maybePop();
+                }
+              }),
               const SizedBox(width: 22),
               Expanded(
                 child: _selected >= 0 && _selected < _items.length
@@ -307,6 +314,12 @@ class _LiveScreenState extends State<LiveScreen> {
                         channels: _items,
                         index: _selected,
                         onGuide: _guide,
+                        onCatchup: () {
+                          if (_selected < 0 || _selected >= _items.length) return;
+                          openCatchup(context, _items[_selected],
+                              stopLive: () async => _preview.currentState?.stopPlayback(),
+                              resumeLive: () => _preview.currentState?.reopen());
+                        },
                         onIndexChanged: (i) {
                           if (i < _items.length) setState(() => _selected = i);
                         },
@@ -427,7 +440,14 @@ class _LiveScreenState extends State<LiveScreen> {
               title: c.name,
               selected: i == _selected,
               autofocus: i == (_cur < 0 ? 0 : _cur),
-              trailing: fav ? const Icon(Icons.star, color: Color(0xFFFFC53D), size: 20) : null,
+              // ⟲ = the provider keeps recordings: you can rewind / catch up.
+              trailing: (fav || c.archiveDays > 0)
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (c.archiveDays > 0) const Icon(Icons.history, color: Color(0xFF7FD4FF), size: 20),
+                      if (c.archiveDays > 0 && fav) const SizedBox(width: 6),
+                      if (fav) const Icon(Icons.star, color: Color(0xFFFFC53D), size: 20),
+                    ])
+                  : null,
               onFocused: () => setState(() => _hl = i), // just highlight: OK plays it
               onTap: () => _tap(i),
             );
@@ -452,8 +472,9 @@ class LivePreview extends StatefulWidget {
   final int index;
   final ValueChanged<int>? onIndexChanged;
   final bool compact; // phone: just the video and a small guide box
-  const LivePreview({super.key, required this.channels, required this.index, this.onIndexChanged, this.compact = false, this.onGuide});
+  const LivePreview({super.key, required this.channels, required this.index, this.onIndexChanged, this.compact = false, this.onGuide, this.onCatchup});
   final VoidCallback? onGuide;
+  final VoidCallback? onCatchup;
 
   @override
   State<LivePreview> createState() => LivePreviewState();
@@ -532,6 +553,18 @@ class LivePreviewState extends State<LivePreview> {
         });
       }
     }
+  }
+
+  /// Catch up: stop the live picture while a recording plays, then restart it.
+  Future<void> stopPlayback() async {
+    _seq++;
+    try {
+      await _player.stop();
+    } catch (_) {}
+  }
+
+  void reopen() {
+    if (mounted) _open();
   }
 
   Future<void> goFullScreen() async {
@@ -655,6 +688,14 @@ class LivePreviewState extends State<LivePreview> {
           icon: const Icon(Icons.refresh, size: 18),
           label: const Text('RELOAD'),
         ),
+        if (widget.onCatchup != null && ch.archiveDays > 0) ...[
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: widget.onCatchup,
+            icon: const Icon(Icons.history, size: 18),
+            label: const Text('CATCH UP'),
+          ),
+        ],
         if (widget.onGuide != null) ...[
           const SizedBox(width: 8),
           OutlinedButton.icon(

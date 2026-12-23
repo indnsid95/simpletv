@@ -725,10 +725,15 @@ class RemoteJump {
   Iterable<FocusNode> get _targets =>
       panelNode.traversalDescendants.where((d) => d.context != null && d.canRequestFocus && d.rect.width > 0);
 
-  Widget list(Widget child) => Focus(
+  /// [onLeft]: Left in the list goes back a page (nothing is to its left).
+  Widget list(Widget child, {VoidCallback? onLeft}) => Focus(
         canRequestFocus: false,
         skipTraversal: true,
         onKeyEvent: (node, e) {
+          if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowLeft && onLeft != null) {
+            onLeft();
+            return KeyEventResult.handled;
+          }
           if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
           final t = _targets.toList();
           if (t.isEmpty) return KeyEventResult.ignored;

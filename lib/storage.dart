@@ -145,6 +145,7 @@ class Storage {
           genreId: '${j['genre']}',
           logo: '${j['logo'] ?? ''}',
           direct: j['direct'] == true,
+          archiveDays: (j['archive'] as num?)?.toInt() ?? 0,
         ));
       } catch (_) {}
     }
@@ -159,7 +160,7 @@ class Storage {
     return _p.setStringList(
       'favChannels',
       list
-          .map((x) => jsonEncode({'id': x.id, 'name': x.name, 'number': x.number, 'cmd': x.cmd, 'genre': x.genreId, 'logo': x.logo, 'direct': x.direct}))
+          .map((x) => jsonEncode({'id': x.id, 'name': x.name, 'number': x.number, 'cmd': x.cmd, 'genre': x.genreId, 'logo': x.logo, 'direct': x.direct, 'archive': x.archiveDays}))
           .toList(),
     );
   }

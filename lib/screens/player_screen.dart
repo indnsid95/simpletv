@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../cast.dart';
 import '../config.dart';
+import 'catchup.dart';
 import '../engine.dart';
 import '../main.dart' show TvCanvas;
 import '../models.dart';
@@ -129,6 +130,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Timer? _castTick;
   bool _overlay = true;
   final FocusNode _playBtn = FocusNode(debugLabel: 'play');
+  final FocusNode _seekNode = FocusNode(debugLabel: 'seek');
+  final GlobalKey<_SeekBarState> _seekKey = GlobalKey();
   double _dtX = 0;
   String _flash = '';
   Timer? _flashTimer;
@@ -555,16 +558,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // Bar hidden (or nothing in it picked yet): OK = play / pause,
     // left / right = jump 10 s. Then the bar opens on Play/Pause.
     final onVideo = !_overlay || _focus.hasPrimaryFocus;
-    if (onVideo && (ok || left || right || upDown)) {
+    if (onVideo && (left || right)) {
+      // Left / right: open the bar on the seek bar and move the marker;
+      // it jumps there once you stop pressing.
+      _showOverlay();
+      _hide?.cancel();
+      _hide = Timer(const Duration(seconds: 8), _hideBar);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _seekNode.requestFocus();
+        _seekKey.currentState?.nudge(left ? -1 : 1);
+      });
+      return KeyEventResult.handled;
+    }
+    if (onVideo && (ok || upDown)) {
       if (ok) _eng.playOrPause();
-      if (left) {
-        _skip(-10);
-        _say2('−10 s');
-      }
-      if (right) {
-        _skip(10);
-        _say2('+10 s');
-      }
       if (_overlay) {
         _showOverlay();
         _playBtn.requestFocus();
@@ -619,6 +627,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _showOverlay();
       return KeyEventResult.ignored;
     }
+    // Live channel with recordings: Left = go back in time (catch up list).
+    if (k == LogicalKeyboardKey.arrowLeft && _focus.hasPrimaryFocus && (_ch?.archiveDays ?? 0) > 0) {
+      openCatchup(context, _ch!, stopLive: () => _eng.stop(), resumeLive: () {
+        if (mounted) _open();
+      });
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.pageUp) {
       _zap(-1);
       return KeyEventResult.handled;
@@ -669,6 +684,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     _focus.dispose();
     _playBtn.dispose();
+    _seekNode.dispose();
     _flashTimer?.cancel();
     if (_ownsPlayer) {
       Players.removeEngine(_eng);
@@ -931,15 +947,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     ]),
                     // Seek bar: drag it, or with the remote press Up to pick it, then left / right
-                    _SeekBar(player: _eng, onActivity: _showOverlay),
+                    _SeekBar(key: _seekKey, focusNode: _seekNode, player: _eng, onActivity: _showOverlay),
                     // Buttons
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(children: [
-                        _CtlButton(icon: Icons.replay_10, tooltip: 'Back 10 seconds', onTap: () {
-                          _skip(-10);
-                          _say2('−10 s');
-                        }),
                         StreamBuilder<bool>(
                           stream: _eng.playingStream,
                           initialData: _eng.playing,
@@ -951,12 +963,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             onTap: () => _eng.playOrPause(),
                           ),
                         ),
-                        _CtlButton(icon: Icons.forward_10, tooltip: 'Forward 10 seconds', onTap: () {
-                          _skip(10);
-                          _say2('+10 s');
-                        }),
                         const SizedBox(width: 18),
-                        _CtlButton(icon: Icons.speed, label: 'Speed ${_rateLabel(_eng.rate)}', onTap: _pickSpeed),
                         if (_mk != null) _CtlButton(icon: Icons.volume_up_outlined, label: 'Audio', onTap: _audioAndSubtitles),
                         if (_mk != null) _CtlButton(icon: Icons.high_quality_outlined, label: 'Quality: $_qualityLabel', onTap: _pickQuality),
                         // Casting: phones and tablets only (not TVs / remotes).
@@ -1207,7 +1214,8 @@ class _BigButton extends StatelessWidget {
 class _SeekBar extends StatefulWidget {
   final PlayerEngine player;
   final VoidCallback? onActivity; // keeps the bar on screen while seeking
-  const _SeekBar({required this.player, this.onActivity});
+  final FocusNode? focusNode;
+  const _SeekBar({super.key, required this.player, this.onActivity, this.focusNode});
   @override
   State<_SeekBar> createState() => _SeekBarState();
 }
@@ -1240,6 +1248,13 @@ class _SeekBarState extends State<_SeekBar> {
 
   // Remote: left / right move the marker (10 s, then 30 s, then 1 min steps
   // when held), OK or a short pause jumps there.
+  /// One step left (-1) or right (+1), as if the arrow was pressed here.
+  void nudge(int dir) => _onKey(FocusNode(), KeyDownEvent(
+        physicalKey: dir < 0 ? PhysicalKeyboardKey.arrowLeft : PhysicalKeyboardKey.arrowRight,
+        logicalKey: dir < 0 ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight,
+        timeStamp: Duration.zero,
+      ));
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
@@ -1252,8 +1267,9 @@ class _SeekBarState extends State<_SeekBar> {
       final to = (from + (k == LogicalKeyboardKey.arrowLeft ? -step : step)).clamp(0.0, total).toDouble();
       setState(() => _drag = to);
       widget.onActivity?.call();
+      // Jumps there as soon as you stop pressing (or right away with OK).
       _apply?.cancel();
-      _apply = Timer(const Duration(milliseconds: 1200), () => _seekTo(to));
+      _apply = Timer(const Duration(milliseconds: 700), () => _seekTo(to));
       return KeyEventResult.handled;
     }
     if (e is KeyDownEvent &&
@@ -1272,6 +1288,7 @@ class _SeekBarState extends State<_SeekBar> {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      focusNode: widget.focusNode,
       onKeyEvent: _onKey,
       onFocusChange: (f) {
         setState(() => _focused = f);
@@ -1320,7 +1337,7 @@ class _SeekBarState extends State<_SeekBar> {
               if (_drag != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 10),
-                  child: Text('Jump to ${_clock(_drag!)}',
+                  child: Text('Jumping to ${_clock(_drag!)}',
                       style: const TextStyle(color: AppColors.gold, fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
             ]),
