@@ -23,10 +23,14 @@ import '../theme.dart';
 /// Android: draw the video straight from the TV's video chip (much smoother
 /// for 4K). Settings → Watching → Smooth 4K can switch it off.
 VideoControllerConfiguration videoConfig({bool live = false}) {
-  // Android TV boxes: draw the picture at 1080p at most. Drawing every 4K frame
-  // through the app was too much for the box (lag, sound out of step), and a
-  // 1080p picture looks the same from the sofa.
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    // Movies & shows: the TV box's video chip draws the picture straight to
+    // the screen (needed for smooth 4K with the sound in step). The picture
+    // area never changes size on a TV now, which is what upset this mode
+    // in the small live preview (green areas).
+    final tv = FocusManager.instance.highlightMode == FocusHighlightMode.traditional; // remote in use
+    if (!live && tv) return const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec');
+    // Live TV (and phones, which turn): the normal way, drawn at 1080p at most.
     return const VideoControllerConfiguration(width: 1920, height: 1080);
   }
   return const VideoControllerConfiguration();

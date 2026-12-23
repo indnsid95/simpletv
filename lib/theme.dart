@@ -259,10 +259,14 @@ class ClassicScaffold extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(narrow ? 4 : 16, 8, narrow ? 12 : 28, 4),
                 child: Row(children: [
                   if (canBack)
-                    IconButton(
-                      tooltip: 'Back',
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: () => _back(context),
+                    // Touch / mouse only: with a remote, the Back button does
+                    // this, and the arrow kept catching the cursor instead.
+                    ExcludeFocus(
+                      child: IconButton(
+                        tooltip: 'Back',
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => _back(context),
+                      ),
                     )
                   else
                     const SizedBox(width: 8),

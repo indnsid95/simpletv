@@ -90,7 +90,7 @@ class BackHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 12, 4),
       child: Row(children: [
-        IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back), onPressed: onBack),
+        ExcludeFocus(child: IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back), onPressed: onBack)),
         Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
         if (trailing != null) trailing!,
       ]),

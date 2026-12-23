@@ -36,7 +36,6 @@ class Players {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     final native = p.platform as dynamic;
     const props = {
-      'hwdec': 'mediacodec-copy,mediacodec,auto-safe',
       'scale': 'bilinear',
       'dscale': 'bilinear',
       'cscale': 'bilinear',
