@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../cast.dart';
 import '../config.dart';
+import '../engine.dart';
 import '../main.dart' show TvCanvas;
 import '../models.dart';
 import '../players.dart';
@@ -109,8 +110,13 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final bool _ownsPlayer = widget.player == null;
-  late final Player _player = widget.player ?? Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024));
-  late final VideoController _video = widget.controller ?? VideoController(_player, configuration: videoConfig(live: widget.channels != null));
+  /// Android movies & shows play in Android's own player (smooth 4K);
+  /// everything else in the mpv player.
+  late final bool _useExo = !kIsWeb && defaultTargetPlatform == TargetPlatform.android && widget.channels == null && widget.player == null;
+  late final Player? _mk = _useExo ? null : (widget.player ?? Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024)));
+  late final VideoController? _video =
+      _useExo ? null : (widget.controller ?? VideoController(_mk!, configuration: videoConfig(live: widget.channels != null)));
+  late final PlayerEngine _eng = _useExo ? ExoEngine() : MkEngine(_mk!);
   final FocusNode _focus = FocusNode();
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -146,9 +152,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    if (_ownsPlayer) Players.add(_player);
-    if (_ownsPlayer) Players.tuneForSpeed(_player);
-    if (_ownsPlayer && _live) Players.tuneForLive(_player);
+    if (_ownsPlayer) Players.addEngine(_eng);
+    if (_ownsPlayer && _mk != null) Players.tuneForSpeed(_mk!);
+    if (_ownsPlayer && _live && _mk != null) Players.tuneForLive(_mk!);
     TvCanvas.playerOpened();
     if (_touch) {
       // Full screen; turn the phone or tablet whichever way you like.
@@ -156,7 +162,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       SystemChrome.setPreferredOrientations(const []);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
-    _subs.add(_player.stream.error.listen((e) {
+    _subs.add(_eng.errorStream.listen((e) {
       if (!mounted || e.isEmpty) return;
       _details = e;
       setState(() {
@@ -164,41 +170,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _loading = false;
       });
     }));
-    _subs.add(_player.stream.buffering.listen((b) {
-      if (mounted && !b && _loading && _player.state.playing) _playingNow();
+    _subs.add(_eng.bufferingStream.listen((b) {
+      if (mounted && !b && _loading && _eng.playing) _playingNow();
     }));
-    _subs.add(_player.stream.playing.listen((p) {
+    _subs.add(_eng.playingStream.listen((p) {
       if (mounted && p && _loading) _playingNow();
     }));
-    _subs.add(_player.stream.position.listen((d) {
+    _subs.add(_eng.positionStream.listen((d) {
       if (mounted && _loading && d > Duration.zero) _playingNow();
       if (!_live && widget.resumeKey.isNotEmpty && DateTime.now().difference(_lastSave).inSeconds >= 5) {
         _lastSave = DateTime.now();
-        final dur = _player.state.duration;
+        final dur = _eng.duration;
         Storage.savePosition(widget.resumeKey, d, dur);
         widget.entry?.onProgress?.call(d, dur);
       }
     }));
-    _subs.add(_player.stream.width.listen((w) {
-      if (mounted) setState(() => _w = w ?? 0);
-    }));
-    _subs.add(_player.stream.height.listen((h) {
-      if (mounted) setState(() => _h = h ?? 0);
-    }));
-    _subs.add(_player.stream.tracks.listen((t) {
-      final q = t.video.where((v) => v.id != 'auto' && v.id != 'no').toList();
-      if (mounted) setState(() => _qualities = q);
-    }));
-    _subs.add(_player.stream.completed.listen((done) {
+    final mk = _mk;
+    if (mk != null) {
+      _subs.add(mk.stream.width.listen((w) {
+        if (mounted) setState(() => _w = w ?? 0);
+      }));
+      _subs.add(mk.stream.height.listen((h) {
+        if (mounted) setState(() => _h = h ?? 0);
+      }));
+      _subs.add(mk.stream.tracks.listen((t) {
+        final q = t.video.where((v) => v.id != 'auto' && v.id != 'no').toList();
+        if (mounted) setState(() => _qualities = q);
+      }));
+    }
+    _subs.add(_eng.completedStream.listen((done) {
       if (!done || _live || !mounted) return;
       if (widget.resumeKey.isNotEmpty) Storage.savePosition(widget.resumeKey, Duration.zero, Duration.zero);
-      final dur = _player.state.duration;
+      final dur = _eng.duration;
       widget.entry?.onProgress?.call(dur, dur);
       _startNext();
     }));
     if (widget.player != null && _live) {
       // Already playing in the preview box: just carry on.
-      _loading = !_player.state.playing;
+      _loading = !_eng.playing;
       if (_loading) _startWatchdog();
       Portal.instance.shortEpg(_ch!).then((e) {
         if (mounted) setState(() => _epg = e);
@@ -247,23 +256,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _lastUrl = url;
       final isFile = !url.startsWith('http') && !url.startsWith('rtmp') && !url.startsWith('rtsp');
       widget.entry?.onStart?.call();
-      await _player.open(Media(url, httpHeaders: isFile ? const {} : Portal.instance.streamHeaders));
+      await _eng.open(url, isFile ? const {} : Portal.instance.streamHeaders);
       // No subtitles in SimpleTV.
       try {
-        await _player.setSubtitleTrack(SubtitleTrack.no());
+        await _mk?.setSubtitleTrack(SubtitleTrack.no());
       } catch (_) {}
       if (_audioDelay != 0) _setAudioDelay(_audioDelay);
       // Pick up where you stopped.
       final at = !_live && widget.resumeKey.isNotEmpty ? Storage.position(widget.resumeKey) : 0;
       if (at > 0) {
         var tries = 0;
-        while (mounted && seq == _openSeq && _player.state.duration == Duration.zero && tries++ < 60) {
+        while (mounted && seq == _openSeq && _eng.duration == Duration.zero && tries++ < 60) {
           await Future.delayed(const Duration(milliseconds: 250));
         }
         if (mounted && seq == _openSeq) {
-          final dur = _player.state.duration.inSeconds;
+          final dur = _eng.duration.inSeconds;
           if (dur == 0 || at < dur - 45) {
-            await _player.seek(Duration(seconds: at));
+            await _eng.seek(Duration(seconds: at));
             if (mounted) toast(context, 'Picking up at ${_mmss(at)}');
           }
         }
@@ -314,12 +323,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static String _rateLabel(double r) => r == r.roundToDouble() ? '${r.round()}x' : '${r}x';
 
   Future<void> _pickSpeed() async {
-    final cur = _player.state.rate;
+    final cur = _eng.rate;
     final id = await showFolderPicker(context, title: 'PLAYBACK SPEED', selected: '$cur', folders: [
       for (final r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]) ('$r', r == 1.0 ? '1x (normal)' : _rateLabel(r)),
     ]);
     if (id == null || !mounted) return;
-    await _player.setRate(double.parse(id));
+    await _eng.setRate(double.parse(id));
     if (mounted) setState(() {});
   }
 
@@ -343,14 +352,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _setAudioDelay(double v) async {
     _audioDelay = double.parse(v.toStringAsFixed(1));
     try {
-      await (_player.platform as dynamic).setProperty('audio-delay', _audioDelay.toString());
+      final mk = _mk;
+      if (mk != null) await (mk.platform as dynamic).setProperty('audio-delay', _audioDelay.toString());
     } catch (_) {}
   }
 
   /// Audio: language (when there's more than one) and sound sync.
   Future<void> _audioAndSubtitles() async {
-    final audio = _player.state.tracks.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
-    final curA = _player.state.track.audio.id;
+    final mk = _mk;
+    if (mk == null) return;
+    final audio = mk.state.tracks.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
+    final curA = mk.state.track.audio.id;
     String name(String? title, String? lang, int i) {
       final parts = [if ((lang ?? '').isNotEmpty) lang!.toUpperCase(), if ((title ?? '').isNotEmpty) title!];
       return parts.isEmpty ? 'Track ${i + 1}' : parts.join(' · ');
@@ -375,7 +387,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (id.startsWith('a:')) {
-      await _player.setAudioTrack(audio.firstWhere((a) => a.id == id.substring(2)));
+      await mk.setAudioTrack(audio.firstWhere((a) => a.id == id.substring(2)));
     }
   }
 
@@ -404,7 +416,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     try {
       final text = await OnlineSubtitles.download(id);
       final r = found.firstWhere((x) => x.fileId == id);
-      await _player.setSubtitleTrack(SubtitleTrack.data(text, title: r.name, language: r.language));
+      await _mk?.setSubtitleTrack(SubtitleTrack.data(text, title: r.name, language: r.language));
       if (mounted) toast(context, 'Subtitles on. If they\'re early or late, try another one from the list.');
     } catch (e) {
       if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
@@ -412,11 +424,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _skip(int seconds) {
-    final d = _player.state.duration;
-    var to = _player.state.position + Duration(seconds: seconds);
+    final d = _eng.duration;
+    var to = _eng.position + Duration(seconds: seconds);
     if (to < Duration.zero) to = Duration.zero;
     if (d > Duration.zero && to > d) to = d;
-    _player.seek(to);
+    _eng.seek(to);
   }
 
   static String _mmss(int t) {
@@ -460,7 +472,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// What the Quality button says: Auto, or the quality you picked.
   String get _qualityLabel {
-    final t = _player.state.track.video;
+    final mk = _mk;
+    if (mk == null) return 'Auto';
+    final t = mk.state.track.video;
     if (t.id == 'auto' || t.id == 'no' || _qualities.length < 2) return 'Auto';
     return _trackName(t, _qualities.indexOf(t));
   }
@@ -474,7 +488,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _pickQuality() async {
     _hide?.cancel();
     final now = resolutionName(_w, _h);
-    final cur = _player.state.track.video.id;
+    final mk = _mk;
+    if (mk == null) return;
+    final cur = mk.state.track.video.id;
     final id = await showFolderPicker(context, title: 'VIDEO QUALITY', selected: _qualities.length < 2 || cur == 'auto' ? 'auto' : cur, folders: [
       ('auto', 'Auto${now.isNotEmpty ? ' (now $now)' : ''}'),
       if (_qualities.length > 1)
@@ -484,7 +500,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ]);
     if (mounted) _showOverlay();
     if (id == null || id == '__only' || !mounted) return;
-    await _player.setVideoTrack(id == 'auto' ? VideoTrack.auto() : _qualities.firstWhere((q) => q.id == id));
+    await mk.setVideoTrack(id == 'auto' ? VideoTrack.auto() : _qualities.firstWhere((q) => q.id == id));
     if (mounted) setState(() {});
   }
 
@@ -502,7 +518,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _hide = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       // Movies stay with the bar showing while paused.
-      if (!_live && _touch && !_player.state.playing && _error.isEmpty) {
+      if (!_live && _touch && !_eng.playing && _error.isEmpty) {
         _showOverlay();
         return;
       }
@@ -525,7 +541,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay || k == LogicalKeyboardKey.mediaPause) {
-      _player.playOrPause();
+      _eng.playOrPause();
       _showOverlay();
       return KeyEventResult.handled;
     }
@@ -540,7 +556,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // left / right = jump 10 s. Then the bar opens on Play/Pause.
     final onVideo = !_overlay || _focus.hasPrimaryFocus;
     if (onVideo && (ok || left || right || upDown)) {
-      if (ok) _player.playOrPause();
+      if (ok) _eng.playOrPause();
       if (left) {
         _skip(-10);
         _say2('−10 s');
@@ -644,9 +660,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       SystemChrome.setPreferredOrientations(const []);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    if (cast == null && !_live && widget.resumeKey.isNotEmpty && _player.state.position > Duration.zero && _upNext == null) {
-      Storage.savePosition(widget.resumeKey, _player.state.position, _player.state.duration);
-      widget.entry?.onProgress?.call(_player.state.position, _player.state.duration);
+    if (cast == null && !_live && widget.resumeKey.isNotEmpty && _eng.position > Duration.zero && _upNext == null) {
+      Storage.savePosition(widget.resumeKey, _eng.position, _eng.duration);
+      widget.entry?.onProgress?.call(_eng.position, _eng.duration);
     }
     for (final s in _subs) {
       s.cancel();
@@ -655,8 +671,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _playBtn.dispose();
     _flashTimer?.cancel();
     if (_ownsPlayer) {
-      Players.remove(_player);
-      _player.dispose();
+      Players.removeEngine(_eng);
+      _eng.dispose();
     }
     super.dispose();
   }
@@ -671,7 +687,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _startCast() async {
     final d = await pickCastDevice(context);
     if (d == null || !mounted) return;
-    final at = _player.state.position.inMilliseconds / 1000.0;
+    final at = _eng.position.inMilliseconds / 1000.0;
     _say('Connecting to ${d.name}…');
     CastSession? s;
     try {
@@ -691,7 +707,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return;
       }
       final title = _live ? '${_ch!.number} · ${_ch!.name}' : widget.title;
-      await _player.pause();
+      await _eng.pause();
       s.load(url, title: title, live: _live, startAt: at);
       s.state.addListener(_castChanged);
       _castTick?.cancel();
@@ -729,8 +745,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_live) {
       _open();
     } else {
-      if (pos > 1) await _player.seek(Duration(milliseconds: (pos * 1000).round()));
-      await _player.play();
+      if (pos > 1) await _eng.seek(Duration(milliseconds: (pos * 1000).round()));
+      await _eng.play();
     }
   }
 
@@ -853,13 +869,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
               _skip(10);
               _say2('+10 s');
             } else {
-              _player.playOrPause();
+              _eng.playOrPause();
             }
           },
           onVerticalDragUpdate: (d) {
             if (d.localPosition.dx < width / 2) return;
-            final v = (_player.state.volume - d.delta.dy * 0.4).clamp(0.0, 100.0).toDouble();
-            _player.setVolume(v);
+            final v = (_eng.volume - d.delta.dy * 0.4).clamp(0.0, 100.0).toDouble();
+            _eng.setVolume(v);
             _say2('Volume ${v.round()}%');
           },
         ),
@@ -905,17 +921,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
                       ),
                       StreamBuilder<Duration>(
-                        stream: _player.stream.position,
+                        stream: _eng.positionStream,
                         builder: (context, snap) {
-                          final pos = (snap.data ?? _player.state.position).inMilliseconds / 1000.0;
-                          final dur = _player.state.duration.inMilliseconds / 1000.0;
+                          final pos = (snap.data ?? _eng.position).inMilliseconds / 1000.0;
+                          final dur = _eng.duration.inMilliseconds / 1000.0;
                           return Text(dur > 0 ? '${_hms(pos)} / ${_hms(dur)}' : _hms(pos),
                               style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600));
                         },
                       ),
                     ]),
                     // Seek bar: drag it, or with the remote press Up to pick it, then left / right
-                    _SeekBar(player: _player, onActivity: _showOverlay),
+                    _SeekBar(player: _eng, onActivity: _showOverlay),
                     // Buttons
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -925,14 +941,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           _say2('−10 s');
                         }),
                         StreamBuilder<bool>(
-                          stream: _player.stream.playing,
-                          initialData: _player.state.playing,
+                          stream: _eng.playingStream,
+                          initialData: _eng.playing,
                           builder: (context, snap) => _CtlButton(
                             focusNode: _playBtn,
                             big: true,
                             icon: (snap.data ?? false) ? Icons.pause : Icons.play_arrow,
                             tooltip: 'Play / Pause',
-                            onTap: () => _player.playOrPause(),
+                            onTap: () => _eng.playOrPause(),
                           ),
                         ),
                         _CtlButton(icon: Icons.forward_10, tooltip: 'Forward 10 seconds', onTap: () {
@@ -940,9 +956,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           _say2('+10 s');
                         }),
                         const SizedBox(width: 18),
-                        _CtlButton(icon: Icons.speed, label: 'Speed ${_rateLabel(_player.state.rate)}', onTap: _pickSpeed),
-                        _CtlButton(icon: Icons.volume_up_outlined, label: 'Audio', onTap: _audioAndSubtitles),
-                        _CtlButton(icon: Icons.high_quality_outlined, label: 'Quality: $_qualityLabel', onTap: _pickQuality),
+                        _CtlButton(icon: Icons.speed, label: 'Speed ${_rateLabel(_eng.rate)}', onTap: _pickSpeed),
+                        if (_mk != null) _CtlButton(icon: Icons.volume_up_outlined, label: 'Audio', onTap: _audioAndSubtitles),
+                        if (_mk != null) _CtlButton(icon: Icons.high_quality_outlined, label: 'Quality: $_qualityLabel', onTap: _pickQuality),
                         // Casting: phones and tablets only (not TVs / remotes).
                         if (!_usingRemote) _CtlButton(icon: Icons.cast, label: 'Cast', onTap: _startCast),
                         if (widget.entry?.next != null) _CtlButton(icon: Icons.skip_next, label: 'Next Episode', onTap: _nextNow),
@@ -987,8 +1003,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: LayoutBuilder(
               builder: (context, box) {
                 // Give the video the whole window so it fills the screen.
-                final video = Video(
-                  controller: _video,
+                final ex = _eng;
+                final video = ex is ExoEngine ? ex.view() : Video(
+                  controller: _video!,
                   width: box.maxWidth,
                   height: box.maxHeight,
                   fit: BoxFit.contain,
@@ -1188,7 +1205,7 @@ class _BigButton extends StatelessWidget {
 
 /// Gold seek bar that sits above the time and buttons (drag or tap to jump).
 class _SeekBar extends StatefulWidget {
-  final Player player;
+  final PlayerEngine player;
   final VoidCallback? onActivity; // keeps the bar on screen while seeking
   const _SeekBar({required this.player, this.onActivity});
   @override
@@ -1226,12 +1243,12 @@ class _SeekBarState extends State<_SeekBar> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
-    final total = widget.player.state.duration.inMilliseconds / 1000.0;
+    final total = widget.player.duration.inMilliseconds / 1000.0;
     if (total <= 0) return KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
       _streak++;
       final step = _streak > 12 ? 60.0 : _streak > 5 ? 30.0 : 10.0;
-      final from = _drag ?? widget.player.state.position.inMilliseconds / 1000.0;
+      final from = _drag ?? widget.player.position.inMilliseconds / 1000.0;
       final to = (from + (k == LogicalKeyboardKey.arrowLeft ? -step : step)).clamp(0.0, total).toDouble();
       setState(() => _drag = to);
       widget.onActivity?.call();
@@ -1261,10 +1278,10 @@ class _SeekBarState extends State<_SeekBar> {
         if (!f && _drag != null) _seekTo(_drag!);
       },
       child: StreamBuilder<Duration>(
-        stream: widget.player.stream.position,
-        initialData: widget.player.state.position,
+        stream: widget.player.positionStream,
+        initialData: widget.player.position,
         builder: (context, snap) {
-          final total = widget.player.state.duration.inMilliseconds / 1000.0;
+          final total = widget.player.duration.inMilliseconds / 1000.0;
           final pos = (snap.data ?? Duration.zero).inMilliseconds / 1000.0;
           final max = total > 0 ? total : 1.0;
           final value = (_drag ?? pos).clamp(0.0, max).toDouble();

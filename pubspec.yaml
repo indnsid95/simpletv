@@ -19,6 +19,7 @@ dependencies:
   android_intent_plus: ^5.0.0
   webview_flutter: ^4.4.0
   multicast_dns: ^0.3.2
+  video_player: ^2.9.2
 
 dev_dependencies:
   flutter_test:

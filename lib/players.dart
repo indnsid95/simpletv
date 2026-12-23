@@ -1,14 +1,20 @@
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'engine.dart';
+
 /// Every video player that's open, so they can all be stopped when the app
 /// closes. (A player left running in the background keeps your provider's
 /// connection busy, and then nothing loads when you open the app again.)
 class Players {
   static final _all = <Player>{};
 
+  static final _engines = <PlayerEngine>{};
+
   static void add(Player p) => _all.add(p);
   static void remove(Player p) => _all.remove(p);
+  static void addEngine(PlayerEngine e) => _engines.add(e);
+  static void removeEngine(PlayerEngine e) => _engines.remove(e);
 
   /// Live TV: keep ~20 seconds of picture in hand and reconnect quietly when
   /// the connection blips, instead of jumping ahead (the "skips").
@@ -57,6 +63,11 @@ class Players {
   }
 
   static Future<void> pauseAll() async {
+    for (final e in _engines.toList()) {
+      try {
+        await e.pause();
+      } catch (_) {}
+    }
     for (final p in _all.toList()) {
       try {
         await p.pause();
@@ -65,6 +76,13 @@ class Players {
   }
 
   static Future<void> stopAll() async {
+    for (final e in _engines.toList()) {
+      try {
+        await e.stop();
+        await e.dispose();
+      } catch (_) {}
+    }
+    _engines.clear();
     for (final p in _all.toList()) {
       try {
         await p.stop();
