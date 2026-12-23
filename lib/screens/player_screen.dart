@@ -1243,6 +1243,8 @@ class _SeekBarState extends State<_SeekBar> {
     _apply?.cancel();
     _streak = 0;
     await widget.player.seek(Duration(milliseconds: (v * 1000).round()));
+    // Keep playing after a jump.
+    if (!widget.player.playing) await widget.player.play();
     if (mounted) setState(() => _drag = null);
   }
 
@@ -1274,11 +1276,9 @@ class _SeekBarState extends State<_SeekBar> {
     }
     if (e is KeyDownEvent &&
         (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter)) {
-      if (_drag != null) {
-        _seekTo(_drag!);
-      } else {
-        widget.player.playOrPause();
-      }
+      // OK on the seek bar only ever jumps (never pauses): the jump may
+      // already have happened by itself a moment before.
+      if (_drag != null) _seekTo(_drag!);
       widget.onActivity?.call();
       return KeyEventResult.handled;
     }

@@ -334,6 +334,55 @@ class GlossyRow extends StatefulWidget {
 
 class _GlossyRowState extends State<GlossyRow> {
   bool _focused = false;
+  // Remote: Right from the row reaches its small buttons (star, download…),
+  // Left from the first of them comes back to the row.
+  FocusNode? _ownNode;
+  FocusNode get _rowNode => widget.focusNode ?? (_ownNode ??= FocusNode());
+  final FocusNode _trail = FocusNode(skipTraversal: true, canRequestFocus: false);
+
+  @override
+  void dispose() {
+    _ownNode?.dispose();
+    _trail.dispose();
+    super.dispose();
+  }
+
+  List<FocusNode> get _buttons =>
+      _trail.traversalDescendants.where((d) => d.canRequestFocus && d.context != null).toList()
+        ..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+
+  KeyEventResult _keys(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent || widget.trailing == null) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowRight && _rowNode.hasPrimaryFocus) {
+      final b = _buttons;
+      if (b.isEmpty) return KeyEventResult.ignored;
+      b.first.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (_trail.hasFocus) {
+      final b = _buttons;
+      final i = b.indexWhere((n) => n.hasPrimaryFocus);
+      if (k == LogicalKeyboardKey.arrowLeft) {
+        if (i > 0) {
+          b[i - 1].requestFocus();
+        } else {
+          _rowNode.requestFocus();
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowRight) {
+        if (i >= 0 && i < b.length - 1) b[i + 1].requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+        // Up / down leave the buttons and move along the list.
+        _rowNode.requestFocus();
+        return KeyEventResult.ignored;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -344,10 +393,14 @@ class _GlossyRowState extends State<GlossyRow> {
     final fg = on ? AppColors.selectedText : Colors.white;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
-      child: Material(
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _keys,
+        child: Material(
         color: Colors.transparent,
         child: InkWell(
-          focusNode: widget.focusNode,
+          focusNode: _rowNode,
           autofocus: widget.autofocus,
           onTap: widget.onTap,
           focusColor: Colors.transparent,
@@ -392,10 +445,12 @@ class _GlossyRowState extends State<GlossyRow> {
                         style: TextStyle(color: on ? const Color(0xFF3B5683) : AppColors.muted, fontSize: 13)),
                 ]),
               ),
-              if (widget.trailing != null) Padding(padding: const EdgeInsets.only(right: 8), child: widget.trailing!),
+              if (widget.trailing != null)
+                Padding(padding: const EdgeInsets.only(right: 8), child: Focus(focusNode: _trail, child: widget.trailing!)),
             ]),
           ),
         ),
+      ),
       ),
     );
   }
