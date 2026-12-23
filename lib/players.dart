@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 /// Every video player that's open, so they can all be stopped when the app
@@ -20,6 +21,34 @@ class Players {
       'demuxer-readahead-secs': '20',
       'cache-secs': '30',
       'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5',
+    };
+    for (final e in props.entries) {
+      try {
+        await native.setProperty(e.key, e.value);
+      } catch (_) {}
+    }
+  }
+
+  /// TV boxes have small graphics chips: use the light picture scaling
+  /// (like mpv's "fast" profile) so frames are never late. Late frames are
+  /// what made the sound and the picture drift apart.
+  static Future<void> tuneForSpeed(Player p) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final native = p.platform as dynamic;
+    const props = {
+      'hwdec': 'mediacodec-copy,mediacodec,auto-safe',
+      'scale': 'bilinear',
+      'dscale': 'bilinear',
+      'cscale': 'bilinear',
+      'dither': 'no',
+      'correct-downscaling': 'no',
+      'linear-downscaling': 'no',
+      'sigmoid-upscaling': 'no',
+      'deband': 'no',
+      'hdr-compute-peak': 'no',
+      'video-sync': 'audio',
+      'framedrop': 'vo',
+      'vd-lavc-threads': '4',
     };
     for (final e in props.entries) {
       try {

@@ -23,10 +23,11 @@ import '../theme.dart';
 /// Android: draw the video straight from the TV's video chip (much smoother
 /// for 4K). Settings → Watching → Smooth 4K can switch it off.
 VideoControllerConfiguration videoConfig({bool live = false}) {
-  // Live TV keeps the normal way: channels change picture size often, and the
-  // direct mode then left green areas in the picture.
-  if (!live && !kIsWeb && defaultTargetPlatform == TargetPlatform.android && Storage.fastVideo) {
-    return const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec');
+  // Android TV boxes: draw the picture at 1080p at most. Drawing every 4K frame
+  // through the app was too much for the box (lag, sound out of step), and a
+  // 1080p picture looks the same from the sofa.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    return const VideoControllerConfiguration(width: 1920, height: 1080);
   }
   return const VideoControllerConfiguration();
 }
@@ -142,6 +143,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     if (_ownsPlayer) Players.add(_player);
+    if (_ownsPlayer) Players.tuneForSpeed(_player);
     if (_ownsPlayer && _live) Players.tuneForLive(_player);
     TvCanvas.playerOpened();
     if (_touch) {
@@ -246,6 +248,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       try {
         await _player.setSubtitleTrack(SubtitleTrack.no());
       } catch (_) {}
+      if (_audioDelay != 0) _setAudioDelay(_audioDelay);
       // Pick up where you stopped.
       final at = !_live && widget.resumeKey.isNotEmpty ? Storage.position(widget.resumeKey) : 0;
       if (at > 0) {
@@ -329,24 +332,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _playNext();
   }
 
-  /// Audio languages in the stream (only shown when there's more than one).
+  /// Sound offset in seconds (+ = sound later). Kept for the whole session:
+  /// a soundbar or TV usually needs the same fix for every video.
+  static double _audioDelay = 0;
+
+  Future<void> _setAudioDelay(double v) async {
+    _audioDelay = double.parse(v.toStringAsFixed(1));
+    try {
+      await (_player.platform as dynamic).setProperty('audio-delay', _audioDelay.toString());
+    } catch (_) {}
+  }
+
+  /// Audio: language (when there's more than one) and sound sync.
   Future<void> _audioAndSubtitles() async {
     final audio = _player.state.tracks.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
-    if (audio.length < 2) {
-      toast(context, 'This video has only one audio language.');
-      return;
-    }
     final curA = _player.state.track.audio.id;
     String name(String? title, String? lang, int i) {
       final parts = [if ((lang ?? '').isNotEmpty) lang!.toUpperCase(), if ((title ?? '').isNotEmpty) title!];
       return parts.isEmpty ? 'Track ${i + 1}' : parts.join(' · ');
     }
 
-    final id = await showFolderPicker(context, title: 'AUDIO', selected: curA, folders: [
-      for (var i = 0; i < audio.length; i++) (audio[i].id, '${audio[i].id == curA ? '✓ ' : ''}${name(audio[i].title, audio[i].language, i)}'),
+    String d(double v) => v == 0 ? 'in step' : (v > 0 ? '+${v.toStringAsFixed(1)} s' : '${v.toStringAsFixed(1)} s');
+    final id = await showFolderPicker(context, title: 'AUDIO', selected: 'sync', folders: [
+      ('sync', 'Sound sync: ${d(_audioDelay)}'),
+      ('later', '   Sound comes too early → make it 0.1 s later'),
+      ('earlier', '   Sound comes too late → make it 0.1 s earlier'),
+      if (_audioDelay != 0) ('reset', '   Back to normal'),
+      if (audio.length > 1)
+        for (var i = 0; i < audio.length; i++) ('a:${audio[i].id}', '${audio[i].id == curA ? '✓ ' : ''}Language: ${name(audio[i].title, audio[i].language, i)}'),
     ]);
     if (id == null || !mounted) return;
-    await _player.setAudioTrack(audio.firstWhere((a) => a.id == id));
+    if (id == 'later' || id == 'earlier' || id == 'reset') {
+      await _setAudioDelay(id == 'reset' ? 0 : _audioDelay + (id == 'later' ? 0.1 : -0.1));
+      if (mounted) {
+        _say2('Sound sync: ${d(_audioDelay)}');
+        _audioAndSubtitles(); // stay in the menu to fine-tune
+      }
+      return;
+    }
+    if (id.startsWith('a:')) {
+      await _player.setAudioTrack(audio.firstWhere((a) => a.id == id.substring(2)));
+    }
   }
 
   Future<void> _findOnline() async {

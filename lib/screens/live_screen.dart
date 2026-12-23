@@ -476,6 +476,7 @@ class LivePreviewState extends State<LivePreview> {
   void initState() {
     super.initState();
     Players.add(_player);
+    Players.tuneForSpeed(_player);
     Players.tuneForLive(_player);
     _subs.add(_player.stream.error.listen((e) {
       if (mounted && e.isNotEmpty) setState(() => _error = "This channel isn't playing right now.");
