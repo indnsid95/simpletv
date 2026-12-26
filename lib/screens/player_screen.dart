@@ -24,19 +24,11 @@ import '../theme.dart';
 /// screen behind it never flashes up in a strange size.
 /// Android: draw the video straight from the TV's video chip (much smoother
 /// for 4K). Settings → Watching → Smooth 4K can switch it off.
-VideoControllerConfiguration videoConfig({bool live = false}) {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    // Movies & shows: the TV box's video chip draws the picture straight to
-    // the screen (needed for smooth 4K with the sound in step). The picture
-    // area never changes size on a TV now, which is what upset this mode
-    // in the small live preview (green areas).
-    final tv = FocusManager.instance.highlightMode == FocusHighlightMode.traditional; // remote in use
-    if (!live && tv) return const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec');
-    // Live TV (and phones, which turn): the normal way, drawn at 1080p at most.
-    return const VideoControllerConfiguration(width: 1920, height: 1080);
-  }
-  return const VideoControllerConfiguration();
-}
+VideoControllerConfiguration videoConfig({bool live = false}) => const VideoControllerConfiguration();
+
+/// Android: play with Android's own player (ExoPlayer), the one TV boxes are
+/// built and tested for. SimpleTV's other player is the backup.
+bool get useAndroidPlayer => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 Route<T> playerRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
       opaque: true,
@@ -76,12 +68,12 @@ class PlayerScreen extends StatefulWidget {
 
   /// When given, full screen keeps using this already-playing player
   /// (no second connection to the provider).
-  final Player? player;
+  final PlayerEngine? engine;
   final VideoController? controller;
 
   /// Live TV: up / down (or the on-screen buttons) change channel.
   /// Closing returns the channel index that was last watched.
-  const PlayerScreen.live({super.key, required List<Channel> this.channels, required this.index, this.player, this.controller})
+  const PlayerScreen.live({super.key, required List<Channel> this.channels, required this.index, this.engine, this.controller})
       : title = '',
         resolve = null,
         resumeKey = '',
@@ -91,7 +83,7 @@ class PlayerScreen extends StatefulWidget {
   const PlayerScreen.vod({super.key, required this.title, required Future<String> Function() this.resolve, this.resumeKey = ''})
       : channels = null,
         index = 0,
-        player = null,
+        engine = null,
         controller = null,
         entry = null;
 
@@ -102,7 +94,7 @@ class PlayerScreen extends StatefulWidget {
         resumeKey = entry.resumeKey,
         channels = null,
         index = 0,
-        player = null,
+        engine = null,
         controller = null;
 
   @override
@@ -110,14 +102,17 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final bool _ownsPlayer = widget.player == null;
+  late final bool _ownsPlayer = widget.engine == null;
   /// Android movies & shows play in Android's own player (smooth 4K);
   /// everything else in the mpv player.
-  late final bool _useExo = !kIsWeb && defaultTargetPlatform == TargetPlatform.android && widget.channels == null && widget.player == null;
-  late final Player? _mk = _useExo ? null : (widget.player ?? Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024)));
-  late final VideoController? _video =
-      _useExo ? null : (widget.controller ?? VideoController(_mk!, configuration: videoConfig(live: widget.channels != null)));
-  late final PlayerEngine _eng = _useExo ? ExoEngine() : MkEngine(_mk!);
+  // If Android's player can't play a video on this device, SimpleTV
+  // switches to its other player by itself (see _switchToMk).
+  // Android (any TV box, Google TV, phone): Android's own player, for live
+  // TV and movies alike, like other IPTV apps. Computers: the mpv player.
+  late bool _useExo = widget.engine != null ? widget.engine is ExoEngine : useAndroidPlayer;
+  late Player? _mk = widget.engine?.mk ?? (_useExo ? null : Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024)));
+  late VideoController? _video = _useExo ? null : (widget.controller ?? VideoController(_mk!, configuration: videoConfig()));
+  late PlayerEngine _eng = widget.engine ?? (_useExo ? ExoEngine() : MkEngine(_mk!));
   final FocusNode _focus = FocusNode();
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -152,21 +147,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _rotated = false;
   static bool get _touch => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
-  @override
-  void initState() {
-    super.initState();
-    if (_ownsPlayer) Players.addEngine(_eng);
-    if (_ownsPlayer && _mk != null) Players.tuneForSpeed(_mk!);
-    if (_ownsPlayer && _live && _mk != null) Players.tuneForLive(_mk!);
-    TvCanvas.playerOpened();
-    if (_touch) {
-      // Full screen; turn the phone or tablet whichever way you like.
-      _rotated = true;
-      SystemChrome.setPreferredOrientations(const []);
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    }
+  /// Listens to the player (again after switching players).
+  void _wire() {
     _subs.add(_eng.errorStream.listen((e) {
       if (!mounted || e.isEmpty) return;
+      if (_useExo && _ownsPlayer) {
+        // Android's player gave up: try the other player.
+        _fallBack();
+        return;
+      }
       _details = e;
       setState(() {
         _error = _live ? "This channel isn't playing right now. Try again or pick another." : "This video isn't playing.";
@@ -208,7 +197,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
       widget.entry?.onProgress?.call(dur, dur);
       _startNext();
     }));
-    if (widget.player != null && _live) {
+  }
+
+  bool _fellBack = false;
+  Future<void> _fallBack() async {
+    if (_fellBack || !_useExo) return;
+    _fellBack = true;
+    await _switchToMk();
+    if (mounted) _open();
+  }
+
+  Future<void> _switchToMk() async {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _subs.clear();
+    final old = _eng;
+    Players.removeEngine(old);
+    final mk = Player(configuration: PlayerConfiguration(bufferSize: 64 * 1024 * 1024));
+    _useExo = false;
+    _mk = mk;
+    _video = VideoController(mk, configuration: videoConfig());
+    _eng = MkEngine(mk);
+    Players.addEngine(_eng);
+    _wire();
+    if (mounted) setState(() {});
+    try {
+      await old.dispose();
+    } catch (_) {}
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_ownsPlayer) Players.addEngine(_eng);
+    if (_ownsPlayer && _live && _mk != null) Players.tuneForLive(_mk!);
+    TvCanvas.playerOpened();
+    if (_touch) {
+      // Full screen; turn the phone or tablet whichever way you like.
+      _rotated = true;
+      SystemChrome.setPreferredOrientations(const []);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+    _wire();
+    if (widget.engine != null && _live) {
       // Already playing in the preview box: just carry on.
       _loading = !_eng.playing;
       if (_loading) _startWatchdog();
@@ -289,6 +321,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     } catch (e) {
       if (!mounted || seq != _openSeq) return;
+      if (_useExo && _ownsPlayer && e is! PortalException) {
+        _fallBack();
+        return;
+      }
       _watchdog?.cancel();
       setState(() {
         _error = e is PortalException ? e.message : "Couldn't start this video.";

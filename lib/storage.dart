@@ -33,6 +33,11 @@ class Storage {
   static String get workingEndpoint => _p.getString('workingEndpoint') ?? '';
   static Future<void> setWorkingEndpoint(String v) => _p.setString('workingEndpoint', v);
 
+  // Times in a row Android's own player failed on this device. After 2,
+  // SimpleTV stops trying it here and plays everything with its other player.
+  static int get exoFails => _p.getInt('exoFails') ?? 0;
+  static Future<void> setExoFails(int v) => _p.setInt('exoFails', v);
+
   // Town for the home screen weather ('' = find it automatically).
   static String get weatherCity => _p.getString('weatherCity') ?? '';
   static Future<void> setWeatherCity(String v) => _p.setString('weatherCity', v.trim());

@@ -167,8 +167,11 @@ class ExoEngine extends PlayerEngine {
         : VideoPlayerController.file(File(url));
     c.addListener(_tick);
     try {
-      await c.initialize();
+      // Don't wait forever on a link that never answers.
+      await c.initialize().timeout(const Duration(seconds: 25));
     } catch (e) {
+      c.removeListener(_tick);
+      c.dispose();
       _err.add('$e');
       rethrow;
     }

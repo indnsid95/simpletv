@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../engine.dart';
+
 import '../config.dart';
 import '../models.dart';
 import '../players.dart';
@@ -481,8 +483,59 @@ class LivePreview extends StatefulWidget {
 }
 
 class LivePreviewState extends State<LivePreview> {
-  final Player _player = Player();
-  late final VideoController _video = VideoController(_player, configuration: videoConfig(live: true));
+  // Android: Android's own player; computers: the mpv player. If Android's
+  // player can't play a channel on this device, switch to the other one.
+  bool _exo = useAndroidPlayer;
+  Player? _mk;
+  VideoController? _video;
+  late PlayerEngine _eng = _makeEngine();
+  bool _fellBack = false;
+
+  PlayerEngine _makeEngine() {
+    if (_exo) return ExoEngine();
+    final mk = Player();
+    _mk = mk;
+    _video = VideoController(mk, configuration: videoConfig(live: true));
+    Players.tuneForLive(mk);
+    return MkEngine(mk);
+  }
+
+  void _wire() {
+    _subs.add(_eng.errorStream.listen((e) {
+      if (!mounted || e.isEmpty) return;
+      if (_exo && !_fellBack) {
+        _fallBack();
+        return;
+      }
+      setState(() => _error = "This channel isn't playing right now.");
+    }));
+    _subs.add(_eng.playingStream.listen((p) {
+      if (mounted && p && _loading) setState(() => _loading = false);
+    }));
+    _subs.add(_eng.positionStream.listen((d) {
+      if (mounted && _loading && d > Duration.zero) setState(() => _loading = false);
+    }));
+  }
+
+  Future<void> _fallBack() async {
+    if (_fellBack) return;
+    _fellBack = true;
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+    final old = _eng;
+    Players.removeEngine(old);
+    _exo = false;
+    _eng = _makeEngine();
+    Players.addEngine(_eng);
+    _wire();
+    if (mounted) setState(() {});
+    try {
+      await old.dispose();
+    } catch (_) {}
+    if (mounted) _open();
+  }
   List<EpgItem> _epg = const [];
   String _error = '';
   bool _loading = true;
@@ -496,18 +549,8 @@ class LivePreviewState extends State<LivePreview> {
   @override
   void initState() {
     super.initState();
-    Players.add(_player);
-    Players.tuneForSpeed(_player);
-    Players.tuneForLive(_player);
-    _subs.add(_player.stream.error.listen((e) {
-      if (mounted && e.isNotEmpty) setState(() => _error = "This channel isn't playing right now.");
-    }));
-    _subs.add(_player.stream.playing.listen((p) {
-      if (mounted && p && _loading) setState(() => _loading = false);
-    }));
-    _subs.add(_player.stream.position.listen((d) {
-      if (mounted && _loading && d > Duration.zero) setState(() => _loading = false);
-    }));
+    Players.addEngine(_eng);
+    _wire();
     _open();
   }
 
@@ -540,7 +583,15 @@ class LivePreviewState extends State<LivePreview> {
     try {
       final url = await Portal.instance.liveUrl(ch);
       if (!mounted || seq != _seq) return;
-      await _player.open(Media(url, httpHeaders: Portal.instance.streamHeaders));
+      try {
+        await _eng.open(url, Portal.instance.streamHeaders);
+      } catch (e) {
+        if (_exo && !_fellBack && e is! PortalException) {
+          _fallBack();
+          return;
+        }
+        rethrow;
+      }
       Storage.setLastChannel(ch.id);
       Storage.setLastChannelName('${ch.number > 0 ? '${ch.number} · ' : ''}${ch.name}');
       final e = await Portal.instance.shortEpg(ch);
@@ -559,7 +610,7 @@ class LivePreviewState extends State<LivePreview> {
   Future<void> stopPlayback() async {
     _seq++;
     try {
-      await _player.stop();
+      await _eng.stop();
     } catch (_) {}
   }
 
@@ -569,7 +620,7 @@ class LivePreviewState extends State<LivePreview> {
 
   Future<void> goFullScreen() async {
     final channels = List.of(widget.channels);
-    final idx = await Navigator.of(context).push<int>(playerRoute<int>((_) => PlayerScreen.live(channels: channels, index: widget.index, player: _player, controller: _video),
+    final idx = await Navigator.of(context).push<int>(playerRoute<int>((_) => PlayerScreen.live(channels: channels, index: widget.index, engine: _eng, controller: _video),
     ));
     if (!mounted || idx == null || idx < 0 || idx >= channels.length) return;
     if (channels[idx].id != _openedId) {
@@ -595,8 +646,8 @@ class LivePreviewState extends State<LivePreview> {
     for (final s in _subs) {
       s.cancel();
     }
-    Players.remove(_player);
-    _player.dispose();
+    Players.removeEngine(_eng);
+    _eng.dispose();
     super.dispose();
   }
 
@@ -611,9 +662,12 @@ class LivePreviewState extends State<LivePreview> {
             aspectRatio: 16 / 9,
             child: Stack(fit: StackFit.expand, children: [
               Container(color: Colors.black),
+              if (_eng is ExoEngine)
+                (_eng as ExoEngine).view()
+              else
               LayoutBuilder(
                 builder: (_, box) => Video(
-                  controller: _video,
+                  controller: _video!,
                   width: box.maxWidth,
                   height: box.maxHeight,
                   fit: BoxFit.contain,
