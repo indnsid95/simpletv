@@ -181,13 +181,21 @@ class ExoEngine extends PlayerEngine {
   }
 
   @override
-  Future<void> play() async => controller.value?.play();
+  Future<void> play() async {
+    await controller.value?.play();
+  }
   @override
-  Future<void> pause() async => controller.value?.pause();
+  Future<void> pause() async {
+    await controller.value?.pause();
+  }
   @override
-  Future<void> seek(Duration d) async => controller.value?.seekTo(d);
+  Future<void> seek(Duration d) async {
+    await controller.value?.seekTo(d);
+  }
   @override
-  Future<void> setRate(double r) async => controller.value?.setPlaybackSpeed(r);
+  Future<void> setRate(double r) async {
+    await controller.value?.setPlaybackSpeed(r);
+  }
   @override
   Future<void> setVolume(double v) async {
     _volume = v.clamp(0, 100).toDouble();
@@ -195,7 +203,9 @@ class ExoEngine extends PlayerEngine {
   }
 
   @override
-  Future<void> stop() async => controller.value?.pause();
+  Future<void> stop() async {
+    await controller.value?.pause();
+  }
 
   @override
   Future<void> dispose() async {
