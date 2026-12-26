@@ -152,9 +152,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(_eng.errorStream.listen((e) {
       if (!mounted || e.isEmpty) return;
       if (_useExo && _ownsPlayer) {
-        // Android's player gave up: try the other player.
-        _fallBack();
-        return;
+        if (_everPlayed && _exoRetries < 2) {
+          // It was playing (e.g. a jump far ahead timed out): open the
+          // video again at the same spot with a fresh link.
+          _exoRetries++;
+          _resumeAt = _eng.position.inSeconds > 0 ? _eng.position.inSeconds : _lastPosSec;
+          _open();
+          return;
+        }
+        // Never started on this device: try the other player.
+        if (!_everPlayed) {
+          _fallBack();
+          return;
+        }
       }
       _details = e;
       setState(() {
@@ -169,6 +179,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (mounted && p && _loading) _playingNow();
     }));
     _subs.add(_eng.positionStream.listen((d) {
+      if (d.inSeconds > 0) _lastPosSec = d.inSeconds;
       if (mounted && _loading && d > Duration.zero) _playingNow();
       if (!_live && widget.resumeKey.isNotEmpty && DateTime.now().difference(_lastSave).inSeconds >= 5) {
         _lastSave = DateTime.now();
@@ -200,6 +211,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   bool _fellBack = false;
+  bool _everPlayed = false;
+  int _exoRetries = 0;
+  int _resumeAt = 0; // seconds, after a retry
+  int _lastPosSec = 0;
   Future<void> _fallBack() async {
     if (_fellBack || !_useExo) return;
     _fellBack = true;
@@ -254,6 +269,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _playingNow() {
+    _everPlayed = true;
     _watchdog?.cancel();
     setState(() {
       _loading = false;
@@ -298,7 +314,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       } catch (_) {}
       if (_audioDelay != 0) _setAudioDelay(_audioDelay);
       // Pick up where you stopped.
-      final at = !_live && widget.resumeKey.isNotEmpty ? Storage.position(widget.resumeKey) : 0;
+      var at = !_live && widget.resumeKey.isNotEmpty ? Storage.position(widget.resumeKey) : 0;
+      if (_resumeAt > 0 && !_live) {
+        at = _resumeAt;
+        _resumeAt = 0;
+      }
       if (at > 0) {
         var tries = 0;
         while (mounted && seq == _openSeq && _eng.duration == Duration.zero && tries++ < 60) {

@@ -926,6 +926,44 @@ class Portal {
     return fut;
   }
 
+  DateTime? _xtExp;
+
+  /// When the subscription ends (null = the provider doesn't say).
+  Future<DateTime?> expiry() async {
+    await connect();
+    if (_isM3u) return null;
+    if (_isXt) return _xtExp;
+    for (final q in [
+      {'type': 'account_info', 'action': 'get_main_info'},
+      {'type': 'stb', 'action': 'get_profile', 'hd': '1', 'stb_type': 'MAG250', 'ver': 'ImageDescription: 0.2.18-r23-250; PORTAL version: 5.6.1'},
+    ]) {
+      try {
+        final d = _parseExpiry(await _call(q, retry: false));
+        if (d != null) return d;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static DateTime? _parseExpiry(dynamic js) {
+    if (js is! Map) return null;
+    const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    for (final k in ['end_date', 'expire_billing_date', 'exp_date', 'expire_date', 'expires', 'tariff_expired_date', 'phone']) {
+      final v = '${js[k] ?? ''}'.trim();
+      if (v.isEmpty || v.startsWith('0000')) continue;
+      final n = int.tryParse(v);
+      if (n != null && n > 1000000000) return DateTime.fromMillisecondsSinceEpoch(n * 1000);
+      final d = DateTime.tryParse(v.replaceFirst(' ', 'T'));
+      if (d != null && d.year > 2000) return d;
+      final m = RegExp(r'([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})').firstMatch(v);
+      if (m != null) {
+        final mi = months.indexOf(m.group(1)!.toLowerCase());
+        if (mi >= 0) return DateTime(int.parse(m.group(3)!), mi + 1, int.parse(m.group(2)!), 23, 59);
+      }
+    }
+    return null;
+  }
+
   Future<void> _xtLogin() async {
     var u = Storage.xtUrl.trim();
     if (!u.startsWith('http')) u = 'http://$u';
@@ -936,6 +974,8 @@ class Portal {
     if (ui is! Map || '${ui['auth'] ?? 1}' == '0') throw PortalException("Your provider didn't accept that username and password.");
     final st = '${ui['status'] ?? 'Active'}';
     if (st.toLowerCase() != 'active' && st.isNotEmpty) throw PortalException('Your provider says this account is ${st.toLowerCase()}.');
+    final ex = int.tryParse('${ui['exp_date'] ?? ''}');
+    _xtExp = ex != null && ex > 0 ? DateTime.fromMillisecondsSinceEpoch(ex * 1000) : null;
     final f = ui['allowed_output_formats'];
     final fmts = f is List ? f.map((e) => '$e').toList() : <String>[];
     _xtFmt = fmts.isEmpty || fmts.contains('ts') ? 'ts' : fmts.first;

@@ -490,6 +490,7 @@ class LivePreviewState extends State<LivePreview> {
   VideoController? _video;
   late PlayerEngine _eng = _makeEngine();
   bool _fellBack = false;
+  int _viewGen = 0; // new picture surface after coming back from full screen
 
   PlayerEngine _makeEngine() {
     if (_exo) return ExoEngine();
@@ -622,6 +623,7 @@ class LivePreviewState extends State<LivePreview> {
     final channels = List.of(widget.channels);
     final idx = await Navigator.of(context).push<int>(playerRoute<int>((_) => PlayerScreen.live(channels: channels, index: widget.index, engine: _eng, controller: _video),
     ));
+    if (mounted) setState(() => _viewGen++);
     if (!mounted || idx == null || idx < 0 || idx >= channels.length) return;
     if (channels[idx].id != _openedId) {
       _openedId = channels[idx].id;
@@ -663,7 +665,7 @@ class LivePreviewState extends State<LivePreview> {
             child: Stack(fit: StackFit.expand, children: [
               Container(color: Colors.black),
               if (_eng is ExoEngine)
-                (_eng as ExoEngine).view()
+                (_eng as ExoEngine).view(key: ValueKey(_viewGen))
               else
               LayoutBuilder(
                 builder: (_, box) => Video(

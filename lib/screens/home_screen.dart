@@ -349,6 +349,8 @@ class _HomeScreenState extends State<HomeScreen> {
           Positioned(right: 0, top: 26, child: _DateBar()),
           // Right: the weather (now, the next hours, the next days)
           const Positioned(right: 40, top: 92, width: 250, child: WeatherBox()),
+          // Left: when the subscription ends
+          const Positioned(left: 40, top: 92, width: 250, child: _ExpiryBox()),
           // Folder pop-up above the middle tile
           Positioned(
             left: 0,
@@ -740,6 +742,80 @@ class ErrorView extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+/// Subscription end date and days left (left side of the home screen).
+class _ExpiryBox extends StatefulWidget {
+  const _ExpiryBox();
+  @override
+  State<_ExpiryBox> createState() => _ExpiryBoxState();
+}
+
+class _ExpiryBoxState extends State<_ExpiryBox> {
+  static Future<DateTime?>? _cache;
+  static DateTime _at = DateTime(2000);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_cache == null || DateTime.now().difference(_at).inHours >= 6) {
+      _at = DateTime.now();
+      _cache = Portal.instance.expiry().catchError((_) => null);
+    }
+  }
+
+  static String _two(int v) => v.toString().padLeft(2, '0');
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<DateTime?>(
+      future: _cache,
+      builder: (context, snap) {
+        final d = snap.data;
+        String big, small;
+        Color color = Colors.white;
+        if (snap.connectionState != ConnectionState.done) {
+          big = '…';
+          small = 'Checking your subscription';
+        } else if (d == null) {
+          big = '—';
+          small = "Your provider doesn't share the end date";
+        } else {
+          final left = d.difference(DateTime.now());
+          final days = left.inHours <= 0 ? 0 : (left.inHours / 24).ceil();
+          const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+          final when = '${names[d.weekday - 1]} ${d.day} ${months[d.month - 1]} ${d.year}, $h:${_two(d.minute)} ${d.hour < 12 ? 'AM' : 'PM'}';
+          if (left.isNegative) {
+            big = 'Expired';
+            small = 'Ended $when';
+            color = const Color(0xFFFF7A7A);
+          } else {
+            big = days == 1 ? '1 day left' : '$days days left';
+            small = 'Ends $when';
+            if (days <= 7) color = const Color(0xFFFFB347);
+          }
+        }
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: const Color(0x66061C40),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('SUBSCRIPTION', style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+            const SizedBox(height: 6),
+            Text(big, style: TextStyle(color: color, fontSize: 26, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(small, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+          ]),
+        );
+      },
     );
   }
 }

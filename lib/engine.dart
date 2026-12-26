@@ -163,8 +163,12 @@ class ExoEngine extends PlayerEngine {
     _lastErr = '';
     final isNet = url.startsWith('http://') || url.startsWith('https://');
     final c = isNet
-        ? VideoPlayerController.networkUrl(Uri.parse(url), httpHeaders: headers, formatHint: _hint(url))
-        : VideoPlayerController.file(File(url));
+        // platformView: Android draws the video on its own video surface.
+        // The older "texture" way left green lines along the edge of some
+        // channels and movies (the picture's hidden border rows showed).
+        ? VideoPlayerController.networkUrl(Uri.parse(url),
+            httpHeaders: headers, formatHint: _hint(url), viewType: VideoViewType.platformView)
+        : VideoPlayerController.file(File(url), viewType: VideoViewType.platformView);
     c.addListener(_tick);
     try {
       // Don't wait forever on a link that never answers.
@@ -223,7 +227,10 @@ class ExoEngine extends PlayerEngine {
   }
 
   /// The picture, kept to the video's shape and centred on black.
-  Widget view() => ValueListenableBuilder<VideoPlayerController?>(
+  /// A new [key] makes a fresh picture surface (needed after the same video
+  /// was shown full screen).
+  Widget view({Key? key}) => ValueListenableBuilder<VideoPlayerController?>(
+        key: key,
         valueListenable: controller,
         builder: (context, c, _) {
           if (c == null || !c.value.isInitialized) return const ColoredBox(color: Colors.black, child: SizedBox.expand());
