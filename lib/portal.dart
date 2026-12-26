@@ -938,28 +938,77 @@ class Portal {
       {'type': 'stb', 'action': 'get_profile', 'hd': '1', 'stb_type': 'MAG250', 'ver': 'ImageDescription: 0.2.18-r23-250; PORTAL version: 5.6.1'},
     ]) {
       try {
-        final d = _parseExpiry(await _call(q, retry: false));
+        final js = await _call(q, retry: false);
+        if (q['action'] == 'get_main_info' && js is Map) {
+          accountInfoText = js.entries.where((e) => e.value is! Map && e.value is! List && '${e.value}'.isNotEmpty).map((e) => '${e.key}: ${e.value}').join('  ·  ');
+        }
+        final d = _parseExpiry(js);
         if (d != null) return d;
       } catch (_) {}
     }
     return null;
   }
 
+  /// What the provider said about the account (shown in Settings to help
+  /// when the end date can't be read).
+  String accountInfoText = '';
+
+  static const _months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+  static DateTime? _dateFrom(String v) {
+    v = v.trim();
+    if (v.isEmpty || v.startsWith('0000') || v == '0') return null;
+    final n = int.tryParse(v);
+    if (n != null) return n > 1000000000 ? DateTime.fromMillisecondsSinceEpoch((n > 100000000000 ? n : n * 1000)) : null;
+    final iso = DateTime.tryParse(v.replaceFirst(' ', 'T'));
+    if (iso != null && iso.year > 2000) return iso;
+    // 2026-12-28 13:53 somewhere in the text
+    var m = RegExp(r'(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?').firstMatch(v);
+    if (m != null) {
+      return DateTime(int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!),
+          int.tryParse(m.group(4) ?? '') ?? 23, int.tryParse(m.group(5) ?? '') ?? 59);
+    }
+    // 28.12.2026 or 28/12/2026 (day first)
+    m = RegExp(r'(\d{1,2})[./](\d{1,2})[./](\d{4})').firstMatch(v);
+    if (m != null) return DateTime(int.parse(m.group(3)!), int.parse(m.group(2)!), int.parse(m.group(1)!), 23, 59);
+    // December 28, 2026[, 1:53 pm]
+    m = RegExp(r'([A-Za-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?:,?\s+(\d{1,2}):(\d{2})\s*([AaPp][Mm])?)?').firstMatch(v);
+    if (m != null) {
+      final mi = _months.indexWhere((x) => x.startsWith(m!.group(1)!.toLowerCase().padRight(3).substring(0, 3)));
+      if (mi >= 0) {
+        var h = int.tryParse(m.group(4) ?? '') ?? 23;
+        final mn = int.tryParse(m.group(5) ?? '') ?? 59;
+        final ap = (m.group(6) ?? '').toLowerCase();
+        if (ap == 'pm' && h < 12) h += 12;
+        if (ap == 'am' && h == 12) h = 0;
+        return DateTime(int.parse(m.group(3)!), mi + 1, int.parse(m.group(2)!), h, mn);
+      }
+    }
+    // 28 December 2026
+    m = RegExp(r'(\d{1,2})\s+([A-Za-z]+)\.?,?\s+(\d{4})').firstMatch(v);
+    if (m != null) {
+      final mi = _months.indexWhere((x) => x.startsWith(m!.group(2)!.toLowerCase().padRight(3).substring(0, 3)));
+      if (mi >= 0) return DateTime(int.parse(m.group(3)!), mi + 1, int.parse(m.group(1)!), 23, 59);
+    }
+    return null;
+  }
+
   static DateTime? _parseExpiry(dynamic js) {
     if (js is! Map) return null;
-    const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-    for (final k in ['end_date', 'expire_billing_date', 'exp_date', 'expire_date', 'expires', 'tariff_expired_date', 'phone']) {
-      final v = '${js[k] ?? ''}'.trim();
-      if (v.isEmpty || v.startsWith('0000')) continue;
-      final n = int.tryParse(v);
-      if (n != null && n > 1000000000) return DateTime.fromMillisecondsSinceEpoch(n * 1000);
-      final d = DateTime.tryParse(v.replaceFirst(' ', 'T'));
-      if (d != null && d.year > 2000) return d;
-      final m = RegExp(r'([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})').firstMatch(v);
-      if (m != null) {
-        final mi = months.indexOf(m.group(1)!.toLowerCase());
-        if (mi >= 0) return DateTime(int.parse(m.group(3)!), mi + 1, int.parse(m.group(2)!), 23, 59);
-      }
+    // Likely names first, then any field whose name hints at an end date.
+    const keys = ['end_date', 'expire_billing_date', 'exp_date', 'expire_date', 'expires', 'expiry', 'expire', 'tariff_expired_date', 'phone'];
+    for (final k in keys) {
+      final raw = '${js[k] ?? ''}'.trim();
+      // "phone" sometimes holds the end date as text, sometimes a real phone number.
+      if (k == 'phone' && RegExp(r'^[+\d\s()-]+$').hasMatch(raw)) continue;
+      final d = _dateFrom(raw);
+      if (d != null) return d;
+    }
+    for (final e in js.entries) {
+      final k = '${e.key}'.toLowerCase();
+      if (!(k.contains('exp') || k.contains('end') || k.contains('till') || k.contains('valid') || k.contains('billing'))) continue;
+      final d = e.value is Map ? _parseExpiry(e.value) : _dateFrom('${e.value ?? ''}');
+      if (d != null) return d;
     }
     return null;
   }

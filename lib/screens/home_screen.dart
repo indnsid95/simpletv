@@ -14,6 +14,7 @@ import '../weather.dart';
 import 'downloads_tab.dart';
 import 'live_screen.dart';
 import 'settings_tab.dart';
+import 'setup_screen.dart';
 import 'website_screen.dart';
 import 'vod_screen.dart';
 
@@ -761,6 +762,7 @@ class _ExpiryBoxState extends State<_ExpiryBox> {
   @override
   void initState() {
     super.initState();
+    if (!Storage.isSetUp) return;
     if (_cache == null || DateTime.now().difference(_at).inHours >= 6) {
       _at = DateTime.now();
       _cache = Portal.instance.expiry().catchError((_) => null);
@@ -775,6 +777,11 @@ class _ExpiryBoxState extends State<_ExpiryBox> {
       future: _cache,
       builder: (context, snap) {
         final d = snap.data;
+        // Only shown for a live subscription with a known end date: nothing
+        // for a new setup with no service, an unknown date, or an expired one.
+        if (!Storage.isSetUp || snap.connectionState != ConnectionState.done || d == null || d.isBefore(DateTime.now())) {
+          return const SizedBox.shrink();
+        }
         String big, small;
         Color color = Colors.white;
         if (snap.connectionState != ConnectionState.done) {

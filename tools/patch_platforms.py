@@ -82,23 +82,48 @@ def patch_android():
 
 MAIN_ACTIVITY = """package %s
 
+import android.app.UiModeManager
 import android.content.Context
+import android.content.res.Configuration
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 
-// Keeps Wi-Fi listening for Chromecasts while SimpleTV is open
-// (Android drops those "who's there?" replies otherwise).
 class MainActivity : FlutterActivity() {
     private var lock: WifiManager.MulticastLock? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keeps Wi-Fi listening for Chromecasts while SimpleTV is open
+        // (Android drops those "who's there?" replies otherwise).
         try {
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             lock = wifi.createMulticastLock("simpletv-cast")
             lock?.setReferenceCounted(false)
             lock?.acquire()
+        } catch (e: Exception) {
+        }
+        // Phones / tablets: use the screen's fastest refresh rate (90 / 120 Hz),
+        // so 24, 30 and 60 fps video all move evenly (less judder).
+        // TVs are left alone (switching there blanks the screen).
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+                if (ui.currentModeType != Configuration.UI_MODE_TYPE_TELEVISION) {
+                    @Suppress("DEPRECATION")
+                    val d = windowManager.defaultDisplay
+                    val cur = d.mode
+                    val best = d.supportedModes
+                        .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                        .maxByOrNull { it.refreshRate }
+                    if (best != null && best.modeId != cur.modeId) {
+                        val lp = window.attributes
+                        lp.preferredDisplayModeId = best.modeId
+                        window.attributes = lp
+                    }
+                }
+            }
         } catch (e: Exception) {
         }
     }

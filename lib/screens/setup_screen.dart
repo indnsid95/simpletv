@@ -8,7 +8,10 @@ import '../theme.dart';
 import 'home_screen.dart';
 
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key});
+  const SetupScreen({super.key, this.notice = ''});
+
+  /// Shown at the top, e.g. when the service has ended.
+  final String notice;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -147,6 +150,18 @@ class _SetupScreenState extends State<SetupScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const _Logo(),
                 const SizedBox(height: 28),
+                if (widget.notice.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0x33FF7A7A),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFF7A7A)),
+                    ),
+                    child: Text(widget.notice, style: const TextStyle(fontSize: 15, color: Colors.white)),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 const Text("Let's get you watching", style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 const Text('How did your provider set you up?', style: TextStyle(fontSize: 16, color: AppColors.muted)),

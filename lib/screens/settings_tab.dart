@@ -174,6 +174,31 @@ class _SettingsTabState extends State<SettingsTab> {
       const SizedBox(height: 22),
       _heading('My provider', Icons.account_circle_outlined),
       _section([
+        // Subscription end date (and what the provider says, if it can't be read).
+        FutureBuilder<DateTime?>(
+          future: Portal.instance.expiry().catchError((_) => null),
+          builder: (context, snap) {
+            final d = snap.data;
+            String sub;
+            if (snap.connectionState != ConnectionState.done) {
+              sub = 'Checking…';
+            } else if (d != null) {
+              final left = d.difference(DateTime.now());
+              final days = left.isNegative ? 0 : (left.inHours / 24).ceil();
+              sub = left.isNegative ? 'Expired on ${d.toLocal()}'.split('.').first : 'Ends ${'${d.toLocal()}'.split('.').first}  ·  $days day${days == 1 ? '' : 's'} left';
+            } else {
+              final info = Portal.instance.accountInfoText;
+              sub = info.isEmpty
+                  ? "Your provider didn't send an end date."
+                  : "Couldn't read an end date. Your provider says: $info";
+            }
+            return ListTile(
+              leading: const Icon(Icons.event_available_outlined),
+              title: const Text('Subscription'),
+              subtitle: Text(sub, maxLines: 4, overflow: TextOverflow.ellipsis),
+            );
+          },
+        ),
         if (Storage.kind == 'm3u')
           ListTile(
             leading: const Icon(Icons.playlist_play),
